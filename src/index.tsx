@@ -17,6 +17,16 @@ const renderer = jsxRenderer(({ children }) => {
           rel="stylesheet"
         />
         <link href="/static/style.css" rel="stylesheet" />
+        <script
+          type="importmap"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              imports: {
+                three: 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
+              },
+            }),
+          }}
+        />
       </head>
       <body>{children}</body>
     </html>
@@ -29,6 +39,11 @@ app.get('/', (c) => {
   return c.render(
     <>
       <canvas id="game" aria-label="Maze view"></canvas>
+      <div id="vignette" class="screen-fx vignette" aria-hidden="true"></div>
+      <div id="flash" class="screen-fx flash" aria-hidden="true"></div>
+      <div id="cam-badge" class="hud cam-badge" aria-live="polite">
+        View: <strong id="cam-label">Unicorn view</strong>
+      </div>
 
       <header id="hud-top" class="hud hud-top">
         <div class="hud-panel" id="hud-stats">
@@ -67,7 +82,8 @@ app.get('/', (c) => {
       <footer class="hud hud-bottom">
         <ol id="log" class="log" aria-live="polite"></ol>
         <p class="controls">
-          <kbd>WASD</kbd> or arrows move &middot; <kbd>E</kbd> listen &middot; <kbd>M</kbd> sound
+          <kbd>W</kbd><kbd>S</kbd> walk &middot; <kbd>A</kbd><kbd>D</kbd> turn &middot; drag to look &middot;
+          <kbd>Tab</kbd> or <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> change view &middot; <kbd>E</kbd> listen &middot; <kbd>M</kbd> sound
         </p>
       </footer>
 
@@ -96,7 +112,7 @@ app.get('/', (c) => {
         </div>
       </section>
 
-      <script src="/static/game.js"></script>
+      <script type="module" src="/static/game.js"></script>
     </>
   )
 })

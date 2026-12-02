@@ -454,6 +454,51 @@ kbd {
   color: var(--silver-dim);
 }
 
+/* ---------- 3D screen effects and view badge ---------- */
+#game {
+  display: block;
+  outline: none;
+  touch-action: none;
+}
+
+.screen-fx {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.vignette {
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0.95) 100%);
+  opacity: 0.5;
+}
+
+.flash {
+  background: rgba(140, 60, 200, 1);
+  opacity: 0;
+  mix-blend-mode: screen;
+}
+
+.cam-badge {
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--silver-dim);
+  background: rgba(10, 6, 20, 0.8);
+  border: 1px solid rgba(201, 209, 230, 0.25);
+  border-radius: 4px;
+}
+
+.cam-badge strong {
+  font-weight: 500;
+  color: var(--silver-bright);
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 900px) {
   .hud-side { display: none; }

@@ -5,7 +5,13 @@
 - **Goal**: A dark fantasy maze escape. A unicorn must find the silver gate while deciding which fairies to trust.
 - **Style**: Black, dark purple, dark blue, and silver. Glowing mushrooms, drifting fog, twisted trees, and silver crystals. Light is scarce and dread rises in the dark.
 
-## Current Features (v0.1 prototype)
+## Current Features (v0.2, 3D)
+- Three.js 3D world (CDN, r160) with instanced twisted trees, glowing mushrooms, silver crystals, the silver gate, and volumetric-looking fog sprites
+- Three camera views: first-person **Unicorn view** (default), third-person **Chase view**, and an overhead **Map view** that clears the fog
+- Switch views with Tab or C (cycle), or keys 1, 2, 3. Drag to look around, scroll to zoom in chase view
+- Procedural 3D unicorn with trot animation and a horn light that flickers as dread rises
+
+## Previous Features (v0.1, 2D canvas)
 - Procedurally generated maze (recursive backtracker with extra loops) rendered on a canvas
 - Darkness overlay with light pools around the unicorn, mushrooms, crystals, fairies, and the exit
 - Animated fog layer, pulsing glowing mushrooms, shimmering crystals
@@ -28,12 +34,15 @@
 | `/static/style.css` | GET | Dark fantasy UI styles |
 
 ### Controls
-- `WASD` or arrow keys: move
+- `W`/`S` (or up/down): walk forward and back
+- `A`/`D` (or left/right): turn
+- Drag: look around (unicorn view) or orbit (chase view)
+- `Tab` or `C`: cycle views. `1` unicorn, `2` chase, `3` map
 - `E`: listen to a nearby fairy (she gives a direction; you are judged on the step you take)
 - `M`: mute or unmute sound
 
 ## Not Yet Implemented
-- Hand-authored art assets (currently drawn with canvas primitives)
+- Generated sprites are not yet used in the 3D build (unicorn, fairy, mushroom, crystal, gate are procedural 3D models)
 - Unicorn and fairy animation beyond procedural motion
 - Persistent records or leaderboards (would use D1)
 - Multiple maze levels and difficulty settings
