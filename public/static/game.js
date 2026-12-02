@@ -31,6 +31,41 @@
     fickle: (d) => `Hmm... ${d}? Or not? Oh, go ${d}, go!`,
   };
 
+  // ---------- Story ----------
+  // Lines and memories unlock as the unicorn meets fairies, gathers light, and is misled.
+  const STORY = {
+    intro: {
+      honest: 'Lumen: "I was not always a light in this hollow. Walk with me, and I will try to tell you true."',
+      deceiver: 'Sable: "Oh, a unicorn! So bright, so lost. Let me guide you, darling."',
+      fickle: 'Vesper: "Don\'t look at me like that. I\'m not sure which of us is more lost."',
+    },
+    memory: {
+      honest: { title: 'Lumen', text: 'The honest fairy wears a scar where a silver lantern once held her. She says the hollow\'s queen put her there for telling the truth.' },
+      deceiver: { title: 'Sable', text: 'Sable\'s light stutters like a dying candle. She laughs whenever you thank her.' },
+      fickle: { title: 'Vesper', text: 'Vesper changes her mind as often as the fog changes shape. Her words never land in the same place twice.' },
+    },
+    shard1: { title: 'The First Shard', text: 'The silver shard hums against your horn. For a moment you remember a meadow, and then you do not.' },
+    shard3: { title: 'Three Shards', text: 'The fog thins a little. Far off, a pale arch shows through the trees. It may be the gate.' },
+    misled: { title: 'A Lie Followed', text: 'You walked into the trees on a fairy\'s word. Somewhere behind you, someone laughs softly.' },
+    confession: 'Vesper: "Stop! Sable is not helping you. Every shard you carry, she drinks. Ask her the way and she always points deeper. I... I am sorry. Ask me again, and I will point true."',
+    confessionMemory: { title: 'Vesper Confesses', text: 'Vesper weeps silver. Sable is not guiding you. She drinks the light from every shard you carry, and every lie you follow makes her brighter.' },
+    lumenBond: 'Lumen: "You listen, and you walk where I point. Few do. Take this warmth."',
+    lumenBondMemory: { title: 'Lumen\'s Warmth', text: 'Lumen wraps a little of her light around you. The dark keeps its distance for a while.' },
+  };
+
+  const ENDINGS = {
+    truth: { title: 'The Silver Gate Opens', text: 'Vesper\'s confession was true, and you believed it. Lumen waits beyond the arch, her light steady. Together you step through.', verdict: 'You heard the honest voices beneath the lies.' },
+    feast: { title: 'The Gate Was Sable\'s Mouth', text: 'The silver gate swallows your light and gives back only a smile. Sable\'s laughter follows you out of the hollow, and the dark is hungrier than before.', verdict: 'Sable\'s lies came easily to you. Some doors only open for those who doubt.' },
+    named: { title: 'Your Name Returns', text: 'The gate hums with a voice you almost know. Argent, the name the hollow took from you, returns in a whisper. You are free, though you are not sure who guided you.', verdict: 'You escaped, but the hollow still holds questions. Perhaps the fairies never lied outright. Perhaps they only wanted you to choose.' },
+  };
+
+  function pickEnding() {
+    const s = state;
+    if (s.flags.vesperConfessed && s.misled <= 1) return ENDINGS.truth;
+    if (s.misled >= 3) return ENDINGS.feast;
+    return ENDINGS.named;
+  }
+
   const WHISPERS = [
     'Behind the twisted trees, something is counting your steps.',
     'The bright ones are not always kind.',
@@ -346,6 +381,8 @@
         x: t.x + 0.5,
         y: t.y + 0.5,
         ph: i * 2.1 + rand(0, 1),
+        truth: def.truth,
+        met: false,
         pending: null,
         cooldown: 0,
         record: { t: 0, f: 0 },
@@ -370,11 +407,14 @@
       flashT: 0,
       flashCool: 6,
       fairyUIT: 0,
+      flags: { vesperConfessed: false, lumenBond: 0 },
+      journal: [],
     };
 
     $('log').textContent = '';
     msg('The maze breathes. Somewhere beyond the fog, a silver gate waits.', 'info');
     renderFairies();
+    renderJournal();
     updateHUD();
   }
 
@@ -426,8 +466,27 @@
     const truth = trueDirFrom(ox, oy);
     if (!truth) return;
 
+    if (!f.met) {
+      f.met = true;
+      msg(STORY.intro[f.def.type], 'speech');
+      addJournal(STORY.memory[f.def.type]);
+    }
+
+    // Vesper breaks down and confesses once the unicorn carries enough light
+    if (f.def.type === 'fickle' && !state.flags.vesperConfessed && state.shards >= 3) {
+      state.flags.vesperConfessed = true;
+      f.truth = 0.95;
+      f.cooldown = FAIRY_COOLDOWN;
+      msg(STORY.confession, 'speech');
+      addJournal(STORY.confessionMemory);
+      whisper('Sable is drinking your light.');
+      chime(440);
+      renderFairies();
+      return;
+    }
+
     let claim = truth;
-    if (Math.random() > f.def.truth) {
+    if (Math.random() > f.truth) {
       const wrong = openDirs(ox, oy).filter((d) => d !== truth);
       if (wrong.length) claim = wrong[(Math.random() * wrong.length) | 0];
     }
@@ -455,6 +514,15 @@
     if (correct) f.record.t++;
     else f.record.f++;
 
+    if (correct && followed && f.def.type === 'honest') {
+      s.flags.lumenBond++;
+      if (s.flags.lumenBond === 3) {
+        msg(STORY.lumenBond, 'speech');
+        addJournal(STORY.lumenBondMemory);
+        s.light = Math.min(100, s.light + 10);
+      }
+    }
+
     if (correct && followed) {
       msg(`${name} spoke true. The way was real.`, 'good');
       s.light = Math.min(100, s.light + 6);
@@ -464,6 +532,7 @@
       s.dread = Math.max(0, s.dread - 1);
     } else if (followed) {
       msg(`${name} lied, and you walked straight into it.`, 'bad');
+      if (s.misled === 0) addJournal(STORY.misled);
       s.misled++;
       s.light = Math.max(0, s.light - 6);
       s.dread = Math.min(100, s.dread + 8);
@@ -512,6 +581,35 @@
       meter.appendChild(fill);
 
       li.append(head, rec, meter);
+      list.appendChild(li);
+    }
+  }
+
+  // ---------- Journal ----------
+  function addJournal(entry) {
+    if (!entry || !state) return;
+    state.journal.push(entry);
+    renderJournal();
+  }
+
+  function renderJournal() {
+    const list = $('journal');
+    list.textContent = '';
+    const entries = state ? state.journal : [];
+    if (!entries.length) {
+      const li = document.createElement('li');
+      li.className = 'journal-empty';
+      li.textContent = 'Nothing remembered yet.';
+      list.appendChild(li);
+      return;
+    }
+    for (const e of entries) {
+      const li = document.createElement('li');
+      const h = document.createElement('strong');
+      h.textContent = e.title;
+      const p = document.createElement('p');
+      p.textContent = e.text;
+      li.append(h, p);
       list.appendChild(li);
     }
   }
@@ -647,6 +745,8 @@
         s.dread = Math.max(0, s.dread - 12);
         msg('You gather a shard of silver light. The dark gives ground, but only a little.', 'good');
         chime(880);
+        if (s.shards === 1) addJournal(STORY.shard1);
+        if (s.shards === 3) addJournal(STORY.shard3);
       }
     }
 
@@ -711,17 +811,13 @@
     s.running = false;
     s.ended = true;
     $('prompt').hidden = true;
-    $('end-title').textContent = 'You reached the silver gate';
+    const ending = pickEnding();
+    $('end-title').textContent = ending.title;
     $('end-summary').textContent =
-      `Escaped in ${fmtTime(s.time)}. Shards gathered: ${s.shards} of ${s.totalShards}. ` +
+      `${ending.text} Escaped in ${fmtTime(s.time)}. Shards gathered: ${s.shards} of ${s.totalShards}. ` +
       `Misleading paths followed: ${s.misled}.`;
 
-    const verdict =
-      s.misled === 0
-        ? 'You trusted wisely, and the fairies never saw you falter.'
-        : s.misled <= 2
-          ? 'The dark whispers that you were lucky. Remember which voices lied.'
-          : 'Sable\'s smile lingers in your memory. Some lessons are learned in the dark.';
+    const verdict = ending.verdict;
 
     const reveal = $('end-reveal');
     reveal.textContent = '';

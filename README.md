@@ -16,7 +16,9 @@
 - Light and dread meters. Dread climbs faster in the dark and triggers heartbeats, whispers, and purple flashes
 - Silver shards restore light and calm dread
 - Procedural Web Audio drone, chimes, and heartbeat (no audio assets). Press M to mute
-- End screen revealing each fairy's record and a verdict on how well you trusted
+- Story: fairy introductions, a Memories journal, a Vesper confession after 3 shards, and a Lumen bond after 3 honest steps
+- Three endings (truth, feast, named) chosen by how you trusted the fairies
+- End screen revealing each fairy's record and the ending
 
 ## Functional Entry Points
 | Path | Method | Description |
@@ -34,7 +36,8 @@
 - Hand-authored art assets (currently drawn with canvas primitives)
 - Unicorn and fairy animation beyond procedural motion
 - Persistent records or leaderboards (would use D1)
-- Multiple maze levels, difficulty settings, and story events
+- Multiple maze levels and difficulty settings
+- Story art (sprites are being generated, see Next Steps)
 - Mobile touch controls
 
 ## Recommended Next Steps

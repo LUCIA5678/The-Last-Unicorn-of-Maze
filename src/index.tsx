@@ -57,6 +57,8 @@ app.get('/', (c) => {
         <h2 class="panel-title">Fairies</h2>
         <ul id="fairy-list" class="fairy-list"></ul>
         <p class="panel-hint">Listen with <kbd>E</kbd>. Watch what they do, not only what they say.</p>
+        <h2 class="panel-title journal-title">Memories</h2>
+        <ol id="journal" class="journal" aria-live="polite"></ol>
       </aside>
 
       <div id="whisper" class="whisper" role="status" aria-live="polite"></div>
