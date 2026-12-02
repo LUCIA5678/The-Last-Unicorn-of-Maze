@@ -2,10 +2,23 @@ import * as THREE from 'three';
 
 // ---------- Configuration ----------
 const S = 2;                    // world units per maze tile
-const COLS = 27;
-const ROWS = 27;
-const START = { x: 1, y: 1 };
-const EXIT = { x: COLS - 2, y: ROWS - 2 };
+const LEVELS = [
+  {
+    name: "The Hollow's Edge", cols: 21, rows: 21, shards: 5, mushrooms: 40,
+    wraiths: 0, wraithDelay: 0, wraithSpeed: 0, fog: 0.06, drain: 0.7, blackouts: false, eyes: 0,
+    text: 'The trees here are young and only mildly cruel. Gather what light you can, and find the silver gate.',
+  },
+  {
+    name: 'The Weeping Thicket', cols: 27, rows: 27, shards: 7, mushrooms: 48,
+    wraiths: 1, wraithDelay: 35, wraithSpeed: 1.1, fog: 0.08, drain: 0.9, blackouts: true, eyes: 6,
+    text: 'The fog weeps silver here. Something has started to follow the sound of your hooves.',
+  },
+  {
+    name: 'The Heart of Night', cols: 33, rows: 33, shards: 9, mushrooms: 56,
+    wraiths: 2, wraithDelay: 20, wraithSpeed: 1.5, fog: 0.1, drain: 1.2, blackouts: true, eyes: 12,
+    text: 'The gate is close, but the dark is closer. The wraiths know your name, and they are not gentle.',
+  },
+];
 const PLAYER_RADIUS = 0.28;     // tile units
 const PLAYER_SPEED = 2.6;       // tiles per second
 const TURN_SPEED = 2.2;         // radians per second
@@ -55,10 +68,20 @@ const STORY = {
   lumenBondMemory: { title: 'Lumen\'s Warmth', text: 'Lumen wraps a little of her light around you. The dark keeps its distance for a while.' },
 };
 
+const LEVEL_MEMORY = [
+  { title: 'Depth One', text: 'The first trees have faces carved into their bark. They are almost pleasant. You do not trust that.' },
+  { title: 'Depth Two', text: 'Something tall has passed the mushrooms in the night. Their caps are dimmer where it walked.' },
+  { title: 'Depth Three', text: 'Pale eyes open in the walls and close again when you look. The gate is near. You can taste it, metal and cold.' },
+];
+
 const ENDINGS = {
   truth: { title: 'The Silver Gate Opens', text: 'Vesper\'s confession was true, and you believed it. Lumen waits beyond the arch, her light steady. Together you step through.', verdict: 'You heard the honest voices beneath the lies.' },
   feast: { title: 'The Gate Was Sable\'s Mouth', text: 'The silver gate swallows your light and gives back only a smile. Sable\'s laughter follows you out of the hollow, and the dark is hungrier than before.', verdict: 'Sable\'s lies came easily to you. Some doors only open for those who doubt.' },
   named: { title: 'Your Name Returns', text: 'The gate hums with a voice you almost know. Argent, the name the hollow took from you, returns in a whisper. You are free, though you are not sure who guided you.', verdict: 'You escaped, but the hollow still holds questions. Perhaps the fairies never lied outright. Perhaps they only wanted you to choose.' },
+};
+
+const GAME_OVER = {
+  taken: { title: 'The Hollow Keeps You', text: 'Your light goes out for good. Cold hands draw you into the roots, and the last thing you hear is Sable laughing somewhere far away.', verdict: 'Light is not only for seeing. It is what keeps the hunters back. Next time, stay bright.' },
 };
 
 function pickEnding() {
@@ -77,6 +100,19 @@ const WHISPERS = [
   'Another unicorn lost her name in here.',
   'Lumen smiles. Sable smiles wider.',
   'The fog is thicker where the lies are closest.',
+  'Your reflection in the silver is a half-step behind you.',
+  'Something has learned the sound of your breathing.',
+  'Do not answer the voice that sounds like your own.',
+];
+const SCARES = [
+  'Something is breathing behind you.',
+  'It was right beside you. Do not turn around.',
+  'It is closer now. Closer than the fairies ever were.',
+];
+const BLACKOUT_LINES = [
+  'The light is gone. Do not breathe too loudly.',
+  'Something hums in the dark, very close.',
+  'Stay still. Stay very still.',
 ];
 
 const MUSHROOM_PALETTE = [
@@ -89,6 +125,7 @@ const MUSHROOM_PALETTE = [
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const rand = (a, b) => a + Math.random() * (b - a);
+const choose = (arr) => arr[(Math.random() * arr.length) | 0];
 const manhattan = (ax, ay, bx, by) => Math.abs(ax - bx) + Math.abs(ay - by);
 const fmtTime = (sec) => {
   const m = Math.floor(sec / 60);
@@ -123,7 +160,8 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---------- Lights ----------
-scene.add(new THREE.HemisphereLight('#4a3a80', '#06040c', 0.35));
+const hemi = new THREE.HemisphereLight('#4a3a80', '#06040c', 0.35);
+scene.add(hemi);
 const moon = new THREE.DirectionalLight('#9fb4ff', 0.45);
 moon.position.set(-20, 40, 15);
 scene.add(moon);
@@ -176,7 +214,6 @@ function makeFloorTexture() {
   t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set((COLS * S) / 4, (ROWS * S) / 4);
   t.anisotropy = 4;
   return t;
 }
@@ -204,6 +241,9 @@ const archGeo = new THREE.TorusGeometry(0.95, 0.1, 8, 24, Math.PI);
 const gateGlowGeo = new THREE.PlaneGeometry(1.7, 3.1).translate(0, 1.55, 0);
 const wingGeoL = new THREE.PlaneGeometry(0.55, 0.32).translate(0.275, 0, 0);
 const wingGeoR = new THREE.PlaneGeometry(0.55, 0.32).translate(-0.275, 0, 0);
+const wraithGeo = new THREE.ConeGeometry(0.42, 2.3, 12, 1, true).translate(0, 1.15, 0);
+const wraithHeadGeo = new THREE.SphereGeometry(0.26, 12, 10).translate(0, 2.45, 0);
+const wraithEyeGeo = new THREE.SphereGeometry(0.05, 8, 6);
 
 const trunkMat = new THREE.MeshStandardMaterial({ color: '#1b1130', roughness: 0.85, metalness: 0.2, emissive: '#0c0618', emissiveIntensity: 0.6 });
 const floorMat = new THREE.MeshStandardMaterial({ map: makeFloorTexture(), roughness: 0.95, metalness: 0 });
@@ -212,28 +252,42 @@ const stemMat = new THREE.MeshStandardMaterial({ color: '#c9d1e6', roughness: 0.
 const crystalMat = new THREE.MeshStandardMaterial({ color: '#9fb4ff', roughness: 0.15, metalness: 0.3, emissive: '#3b4fb8', emissiveIntensity: 0.9 });
 const pillarMat = new THREE.MeshStandardMaterial({ color: '#c9d1e6', roughness: 0.35, metalness: 0.7, emissive: '#1a2240', emissiveIntensity: 0.5 });
 const gateGlowMat = new THREE.MeshBasicMaterial({ color: '#c9d8ff', transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+const wraithMat = new THREE.MeshBasicMaterial({ color: '#07030d', transparent: true, opacity: 0.88, side: THREE.DoubleSide });
+const wraithEyeMat = new THREE.MeshBasicMaterial({ color: '#ff9ad6' });
 
-const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(COLS * S, ROWS * S), floorMat);
+const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), floorMat);
 floorMesh.rotation.x = -Math.PI / 2;
-floorMesh.position.set((COLS * S) / 2, 0, (ROWS * S) / 2);
 scene.add(floorMesh);
 
 // ---------- World state ----------
+let COLS = LEVELS[0].cols;
+let ROWS = LEVELS[0].rows;
+let START = { x: 1, y: 1 };
+let EXIT = { x: COLS - 2, y: ROWS - 2 };
+let levelIndex = 0;
 let grid = null;      // grid[y][x]: 1 = twisted tree (wall), 0 = open ground
 let dist = null;      // BFS distance to the exit
 let mushrooms = [];
 let crystals = [];
 let fogPuffs = [];
 let fairies = [];
+let wraiths = [];
+let eyes = [];
+let chaseField = null;          // BFS distances from the player's tile, for wraith pathing
+let chaseKey = { x: -1, y: -1 };
 let unicorn = null;
 let player = null;
 let state = null;
 let mode = 'unicorn';
+let helpOpen = false;
 const view = { pitch: 0, zoom: 4.4, yaw: 0 };
 const keys = new Set();
 const worldGroup = new THREE.Group();
 scene.add(worldGroup);
 const dummy = new THREE.Object3D();
+const chasePos = new THREE.Vector3(0, 8, 0);
+const camSmooth = new THREE.Vector3(0, 34, 0);
+const jit = new THREE.Vector3();
 
 // ---------- Maze generation ----------
 function generateMaze(cols, rows) {
@@ -325,6 +379,16 @@ function randomOpenTile(minFromStart = 0, minFromExit = 0) {
   return { x: START.x, y: START.y };
 }
 
+// An open tile at least minD tiles away from a point (used for wraith spawns)
+function farTile(px, py, minD) {
+  for (let i = 0; i < 4000; i++) {
+    const x = 1 + ((Math.random() * (COLS - 2)) | 0);
+    const y = 1 + ((Math.random() * (ROWS - 2)) | 0);
+    if (isOpen(x, y) && Math.hypot(x + 0.5 - px, y + 0.5 - py) >= minD) return { x, y };
+  }
+  return randomOpenTile(0, 0);
+}
+
 // ---------- Unicorn (procedural 3D model, faces +Z in local space) ----------
 function buildUnicorn() {
   const group = new THREE.Group();
@@ -354,7 +418,7 @@ function buildUnicorn() {
   add(new THREE.SphereGeometry(1, 16, 12), coat, [0, 1.92, 1.0], null, [0.24, 0.24, 0.36]);
   add(new THREE.SphereGeometry(1, 12, 10), coat, [0, 1.84, 1.2], null, [0.16, 0.14, 0.2]);
 
-  // Spiral-less glowing horn with a light halo at the tip
+  // Horn with a light halo at the tip
   add(new THREE.ConeGeometry(0.05, 0.6, 10), hornMat, [0, 2.25, 1.12], [0.45, 0, 0]);
   const hornGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#9fe9ff', transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
   hornGlow.position.set(0, 2.52, 1.27);
@@ -406,7 +470,7 @@ function buildUnicorn() {
   unicorn = { group, rig, legs };
 }
 
-// ---------- Fairies (created once, positioned per run) ----------
+// ---------- Fairies (created once, positioned per level) ----------
 function makeFairies() {
   fairies = FAIRY_DEFS.map((def) => {
     const col = colorRGB(def.rgb);
@@ -432,16 +496,33 @@ function makeFairies() {
   });
 }
 
-// ---------- Per-run world (trees, mushrooms, crystals, gate, fog) ----------
+function placeFairies() {
+  fairies.forEach((f, i) => {
+    const t = randomOpenTile(8, 8);
+    f.home = { x: t.x + 0.5, y: t.y + 0.5 };
+    f.x = f.home.x;
+    f.y = f.home.y;
+    f.ph = i * 2.1 + rand(0, 1);
+    f.pending = null;
+    f.cooldown = 0;
+  });
+}
+
+// ---------- Per-level world (trees, mushrooms, crystals, gate, fog) ----------
 function clearWorld() {
   worldGroup.traverse((o) => {
     if (o.isInstancedMesh) o.dispose();
-    if (o.isSprite) o.material.dispose();
+    if (o.isSprite && o.material) o.material.dispose();
   });
   worldGroup.clear();
+  mushrooms = [];
+  crystals = [];
+  fogPuffs = [];
+  wraiths = [];
+  eyes = [];
 }
 
-function buildWorld() {
+function buildWorld(L) {
   clearWorld();
 
   // Trees on every wall tile
@@ -476,10 +557,9 @@ function buildWorld() {
   worldGroup.add(trunks, branches);
 
   // Glowing mushrooms
-  mushrooms = [];
-  for (let k = 0; k < 400 && mushrooms.length < 56; k++) {
+  for (let k = 0; k < 600 && mushrooms.length < L.mushrooms; k++) {
     const t = randomOpenTile(2, 0);
-    const p = MUSHROOM_PALETTE[(Math.random() * MUSHROOM_PALETTE.length) | 0];
+    const p = choose(MUSHROOM_PALETTE);
     mushrooms.push({ x: t.x + rand(0.2, 0.8), y: t.y + rand(0.2, 0.8), rgb: p.rgb, s: rand(0.8, 1.2), ph: rand(0, TAU) });
   }
   const stems = new THREE.InstancedMesh(stemGeo, stemMat, mushrooms.length);
@@ -506,8 +586,7 @@ function buildWorld() {
   worldGroup.add(stems, caps);
 
   // Silver crystals
-  crystals = [];
-  for (let k = 0; k < 400 && crystals.length < 8; k++) {
+  for (let k = 0; k < 800 && crystals.length < L.shards; k++) {
     const t = randomOpenTile(10, 3);
     const mesh = new THREE.Mesh(crystalGeo, crystalMat);
     mesh.scale.set(0.85, 2.2, 0.85);
@@ -537,7 +616,6 @@ function buildWorld() {
   exitLight.position.set(gate.position.x, 2.2, gate.position.z + 0.8);
 
   // Drifting fog banks
-  fogPuffs = [];
   for (let k = 0; k < 36; k++) {
     const mat = new THREE.SpriteMaterial({ map: puffTex, color: '#8c7fb8', transparent: true, opacity: rand(0.08, 0.16), depthWrite: false });
     const sp = new THREE.Sprite(mat);
@@ -551,54 +629,136 @@ function buildWorld() {
   }
 }
 
-// ---------- Game setup ----------
-function newGame() {
+// ---------- Wraiths and watching eyes ----------
+function makeWraith(tile, speed, delay) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(wraithGeo, wraithMat);
+  const head = new THREE.Mesh(wraithHeadGeo, wraithMat);
+  const eL = new THREE.Mesh(wraithEyeGeo, wraithEyeMat);
+  eL.position.set(-0.1, 2.5, 0.23);
+  const eR = new THREE.Mesh(wraithEyeGeo, wraithEyeMat);
+  eR.position.set(0.1, 2.5, 0.23);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#6a3a9a', transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending }));
+  halo.position.y = 1.3;
+  halo.scale.setScalar(2.6);
+  group.add(body, head, eL, eR, halo);
+  group.visible = false;
+  worldGroup.add(group);
+  return {
+    group, halo, x: tile.x + 0.5, y: tile.y + 0.5, goal: null,
+    speed, delay, cool: 0, scareCD: 0, phase: rand(0, TAU),
+  };
+}
+
+function spawnWraiths(L) {
+  for (let k = 0; k < L.wraiths; k++) {
+    const t = farTile(player.x, player.y, 12);
+    wraiths.push(makeWraith(t, L.wraithSpeed, L.wraithDelay + k * 12));
+  }
+}
+
+// Eyes sit in the walls and blink open only when dread climbs
+function spawnEyes(count) {
+  for (let k = 0; k < count; k++) {
+    const t = randomOpenTile(6, 0);
+    const walls = Object.values(DIRS).filter(([dx, dy]) => !isOpen(t.x + dx, t.y + dy));
+    if (!walls.length) continue;
+    const [dx, dy] = choose(walls);
+    const mat = new THREE.SpriteMaterial({ map: glowTex, color: '#ff5f7e', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+    const group = new THREE.Group();
+    const a = new THREE.Sprite(mat);
+    const b = new THREE.Sprite(mat);
+    a.position.set(-dy * 0.2, 0, dx * 0.2);
+    b.position.set(dy * 0.2, 0, -dx * 0.2);
+    a.scale.setScalar(0.42);
+    b.scale.setScalar(0.42);
+    group.add(a, b);
+    group.position.set((t.x + 0.5 + dx * 0.44) * S, rand(0.9, 1.9), (t.y + 0.5 + dy * 0.44) * S);
+    worldGroup.add(group);
+    eyes.push({ group, mat, open: false, timer: rand(1, 5) });
+  }
+}
+
+// ---------- Level loading ----------
+function loadLevel(i) {
+  const L = LEVELS[i];
+  levelIndex = i;
+  COLS = L.cols;
+  ROWS = L.rows;
+  START = { x: 1, y: 1 };
+  EXIT = { x: COLS - 2, y: ROWS - 2 };
   grid = generateMaze(COLS, ROWS);
   dist = computeDistances(grid, EXIT.x, EXIT.y);
-  buildWorld();
+  buildWorld(L);
 
-  fairies.forEach((f, i) => {
-    const t = randomOpenTile(8, 8);
-    f.home = { x: t.x + 0.5, y: t.y + 0.5 };
-    f.x = f.home.x;
-    f.y = f.home.y;
-    f.ph = i * 2.1 + rand(0, 1);
-    f.pending = null;
-    f.cooldown = 0;
+  floorMesh.scale.set(COLS * S, ROWS * S, 1);
+  floorMesh.position.set((COLS * S) / 2, 0, (ROWS * S) / 2);
+  floorMat.map.repeat.set((COLS * S) / 4, (ROWS * S) / 4);
+
+  placeFairies();
+  player = { x: START.x + 0.5, y: START.y + 0.5, h: 0, moving: false, anim: player ? player.anim : 0 };
+  view.yaw = 0;
+  view.pitch = 0;
+  chaseKey = { x: -1, y: -1 };
+
+  spawnWraiths(L);
+  spawnEyes(L.eyes);
+
+  state.levelShards = 0;
+  state.levelTotal = crystals.length;
+  state.levelTime = 0;
+  state.blackoutT = 0;
+  state.nextBlackout = rand(10, 16);
+
+  addJournal(LEVEL_MEMORY[i]);
+  $('level').textContent = `${i + 1} / ${LEVELS.length}`;
+  updateHUD();
+}
+
+function showLevelCard() {
+  const L = LEVELS[levelIndex];
+  $('level-kicker').textContent = `Depth ${levelIndex + 1} of ${LEVELS.length}`;
+  $('level-title').textContent = L.name;
+  $('level-text').textContent = L.text;
+  $('level-card').hidden = false;
+}
+
+function newGame() {
+  state = {
+    time: 0, t: 0, light: 70, dread: 6,
+    shards: 0, levelShards: 0, levelTotal: 0, levelTime: 0,
+    misled: 0, running: true, ended: false,
+    whisperT: 4, lastWhisper: -1, beatT: 0.5,
+    flashT: 0, flashCool: 6, fairyUIT: 0,
+    flags: { vesperConfessed: false, lumenBond: 0 },
+    journal: [], transitionT: 0,
+    blackoutT: 0, nextBlackout: 14, shake: 0,
+  };
+  for (const f of fairies) {
     f.truth = f.def.truth;
     f.met = false;
     f.record = { t: 0, f: 0 };
-  });
-
-  player = { x: START.x + 0.5, y: START.y + 0.5, h: rand(0, TAU), moving: false, anim: 0 };
-  view.yaw = 0;
-  view.pitch = 0;
-
-  state = {
-    time: 0,
-    t: 0,
-    light: 70,
-    dread: 6,
-    shards: 0,
-    totalShards: crystals.length,
-    misled: 0,
-    running: true,
-    ended: false,
-    whisperT: 4,
-    lastWhisper: -1,
-    beatT: 0.5,
-    flashT: 0,
-    flashCool: 6,
-    fairyUIT: 0,
-    flags: { vesperConfessed: false, lumenBond: 0 },
-    journal: [],
-  };
-
+  }
   $('log').textContent = '';
+  loadLevel(0);
   msg('The maze breathes. Somewhere beyond the fog, a silver gate waits.', 'info');
   renderFairies();
   renderJournal();
   updateHUD();
+}
+
+function nextLevel() {
+  const s = state;
+  s.light = Math.min(100, s.light + 15);
+  s.dread = Math.max(0, s.dread - 8);
+  for (const f of fairies) {
+    f.pending = null;
+    f.cooldown = 0;
+  }
+  loadLevel(levelIndex + 1);
+  showLevelCard();
+  s.transitionT = 4;
+  msg(`The gate takes you, and you fall deeper into ${LEVELS[levelIndex].name}.`, 'speech');
 }
 
 // ---------- Collision & movement ----------
@@ -653,7 +813,7 @@ function askFairy(f) {
     addJournal(STORY.memory[f.def.type]);
   }
 
-  // Vesper breaks down and confesses once the unicorn carries enough light
+  // Vesper breaks down and confesses once the unicorn has carried enough shards
   if (f.def.type === 'fickle' && !state.flags.vesperConfessed && state.shards >= 3) {
     state.flags.vesperConfessed = true;
     f.truth = 0.95;
@@ -669,7 +829,7 @@ function askFairy(f) {
   let claim = truth;
   if (Math.random() > f.truth) {
     const wrong = openDirs(ox, oy).filter((d) => d !== truth);
-    if (wrong.length) claim = wrong[(Math.random() * wrong.length) | 0];
+    if (wrong.length) claim = choose(wrong);
   }
 
   f.pending = { ox, oy, claim, truth };
@@ -833,6 +993,7 @@ function startAudio() {
   master.gain.value = muted ? 0 : 0.5;
   master.connect(ac.destination);
 
+  // Low drone that slowly swells
   const drone = ac.createOscillator();
   drone.type = 'sawtooth';
   drone.frequency.value = 46;
@@ -853,6 +1014,33 @@ function startAudio() {
   droneGain.connect(master);
   drone.start();
   lfo.start();
+
+  // Wind through the hollow: filtered noise with a slow sweep
+  const len = ac.sampleRate * 2;
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  const wind = ac.createBufferSource();
+  wind.buffer = buf;
+  wind.loop = true;
+  const bp = ac.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = 420;
+  bp.Q.value = 0.7;
+  const windGain = ac.createGain();
+  windGain.gain.value = 0.06;
+  const wlfo = ac.createOscillator();
+  wlfo.frequency.value = 0.08;
+  const wlg = ac.createGain();
+  wlg.gain.value = 300;
+  wlfo.connect(wlg);
+  wlg.connect(bp.frequency);
+  wind.connect(bp);
+  bp.connect(windGain);
+  windGain.connect(master);
+  wind.start();
+  wlfo.start();
+
   audio = { ac, master };
 }
 
@@ -883,6 +1071,31 @@ function heartbeat() {
   setTimeout(() => tone(50, 0.18, 'sine', 0.25), 180);
 }
 
+// Low sting when the light goes out
+function sting() {
+  tone(110, 2.2, 'sawtooth', 0.05);
+  tone(116, 2.2, 'sawtooth', 0.03);
+}
+
+// A sudden falling shriek for jump scares and touches
+function scream() {
+  if (!audio) return;
+  const { ac, master } = audio;
+  const o = ac.createOscillator();
+  const g = ac.createGain();
+  o.type = 'sawtooth';
+  const t0 = ac.currentTime;
+  o.frequency.setValueAtTime(900, t0);
+  o.frequency.exponentialRampToValueAtTime(90, t0 + 1.2);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(0.25, t0 + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.4);
+  o.connect(g);
+  g.connect(master);
+  o.start(t0);
+  o.stop(t0 + 1.5);
+}
+
 function toggleMute() {
   muted = !muted;
   if (audio) audio.master.gain.value = muted ? 0 : 0.5;
@@ -902,8 +1115,6 @@ function cycleMode() {
   setMode(MODES[(MODES.indexOf(mode) + 1) % MODES.length]);
 }
 
-const camSmooth = new THREE.Vector3(0, 8, 0);
-
 function updateCamera(dt) {
   const p = player;
   const px = p.x * S;
@@ -911,12 +1122,17 @@ function updateCamera(dt) {
   const fx = Math.sin(p.h);
   const fz = Math.cos(p.h);
 
+  // Shake from jump scares, plus a faint tremor when dread is high
+  const amt = mode === 'map' || !state ? 0
+    : (state.shake + (state.dread > 50 ? (state.dread - 50) / 300 : 0)) * 0.25;
+  jit.set((Math.random() - 0.5) * amt, (Math.random() - 0.5) * amt, (Math.random() - 0.5) * amt);
+
   if (mode === 'unicorn') {
     // First person: eyes at the unicorn's head, looking where it faces
-    camera.position.set(px + fx * 0.5, EYE_H, pz + fz * 0.5);
+    camera.position.set(px + fx * 0.5 + jit.x, EYE_H + jit.y, pz + fz * 0.5 + jit.z);
     const cp = Math.cos(view.pitch);
     const sp = Math.sin(view.pitch);
-    camera.lookAt(camera.position.x + fx * cp, EYE_H + sp, camera.position.z + fz * cp);
+    camera.lookAt(px + fx * 0.5 + fx * cp, EYE_H + sp, pz + fz * 0.5 + fz * cp);
   } else if (mode === 'chase') {
     // Third person: orbit behind the unicorn, pulled in if a wall is in the way
     const yaw = p.h + Math.PI + view.yaw;
@@ -925,12 +1141,11 @@ function updateCamera(dt) {
     let d = view.zoom;
     while (d > 1 && !isOpen(Math.floor(p.x + (ux * d) / S), Math.floor(p.y + (uz * d) / S))) d -= 0.3;
     const k = 1 - Math.exp(-dt * 10);
-    const tx = px + ux * d;
-    const tz = pz + uz * d;
     const ty = 2.2 + view.pitch * 1.5;
-    camera.position.x += (tx - camera.position.x) * k;
-    camera.position.y += (ty - camera.position.y) * k;
-    camera.position.z += (tz - camera.position.z) * k;
+    chasePos.x += (px + ux * d - chasePos.x) * k;
+    chasePos.y += (ty - chasePos.y) * k;
+    chasePos.z += (pz + uz * d - chasePos.z) * k;
+    camera.position.copy(chasePos).add(jit);
     camera.lookAt(px, 1.2, pz);
   } else {
     // Map: overhead, heading points up the screen
@@ -941,12 +1156,135 @@ function updateCamera(dt) {
   }
 }
 
+// ---------- Scares ----------
+function jumpScare() {
+  state.flashT = 0.6;
+  state.shake = Math.max(state.shake, 0.9);
+  state.dread = clamp(state.dread + 4, 0, 100);
+  scream();
+  whisper(choose(SCARES));
+}
+
+function startBlackout() {
+  const s = state;
+  s.blackoutT = rand(1.3, 2.2);
+  s.nextBlackout = clamp(rand(11, 17) - (s.dread - 35) * 0.08, 6, 17);
+  whisper(choose(BLACKOUT_LINES));
+  sting();
+  msg('Your light gutters out. You cannot see them, and they lose track of you.', 'bad');
+}
+
+// A wraith's touch: lose light and be cast back into the dark, or be taken with no light left
+function touchWraith(w) {
+  if (state.light <= 0) {
+    gameOver('taken');
+    return;
+  }
+  state.light = Math.max(0, state.light - 22);
+  state.dread = clamp(state.dread + 14, 0, 100);
+  state.shake = 1.2;
+  state.flashT = 0.4;
+  scream();
+  w.cool = 5;
+  const t = farTile(player.x, player.y, 10);
+  w.x = t.x + 0.5;
+  w.y = t.y + 0.5;
+  w.goal = null;
+  msg('Something cold closes around you. Your light flinches, and then it is gone.', 'bad');
+}
+
+function updateWraiths(dt) {
+  const s = state;
+  const p = player;
+  const ptx = Math.floor(p.x);
+  const pty = Math.floor(p.y);
+  if (ptx !== chaseKey.x || pty !== chaseKey.y) {
+    chaseField = computeDistances(grid, ptx, pty);
+    chaseKey = { x: ptx, y: pty };
+  }
+  const blind = s.blackoutT > 0;
+
+  for (const w of wraiths) {
+    w.cool = Math.max(0, w.cool - dt);
+    w.scareCD = Math.max(0, w.scareCD - dt);
+    if (s.t < w.delay) continue;
+
+    const dxp = p.x - w.x;
+    const dyp = p.y - w.y;
+    const d = Math.hypot(dxp, dyp);
+
+    // Pick the next tile: step toward the player when hunting, otherwise wander
+    if (!w.goal) {
+      const wtx = Math.floor(w.x);
+      const wty = Math.floor(w.y);
+      const opts = Object.values(DIRS)
+        .map(([dx, dy]) => ({ x: wtx + dx, y: wty + dy }))
+        .filter((c) => isOpen(c.x, c.y));
+      if (opts.length) {
+        const hunting = d < 9 && !blind && isFinite(chaseField[wty][wtx]);
+        if (hunting) {
+          const reach = opts.filter((c) => isFinite(chaseField[c.y][c.x]));
+          reach.sort((a, b) => chaseField[a.y][a.x] - chaseField[b.y][b.x]);
+          w.goal = reach.length && chaseField[reach[0].y][reach[0].x] < chaseField[wty][wtx] ? reach[0] : choose(opts);
+        } else {
+          w.goal = choose(opts);
+        }
+      }
+    }
+
+    if (w.goal) {
+      // Light keeps them back: strong light near a wraith slows it sharply
+      const repelled = s.light >= 55 && d < 3.2;
+      const speed = w.speed * (repelled ? 0.3 : 1) * (blind ? 0.4 : 1);
+      const gx = w.goal.x + 0.5;
+      const gy = w.goal.y + 0.5;
+      const ex = gx - w.x;
+      const ey = gy - w.y;
+      const el = Math.hypot(ex, ey);
+      const step = speed * dt;
+      if (el <= step) {
+        w.x = gx;
+        w.y = gy;
+        w.goal = null;
+      } else {
+        w.x += (ex / el) * step;
+        w.y += (ey / el) * step;
+      }
+    }
+
+    if (!blind && d < 2.2 && w.scareCD <= 0) {
+      jumpScare();
+      w.scareCD = 9;
+    }
+    if (d < 0.75 && w.cool <= 0) {
+      touchWraith(w);
+      if (!s.running) return;
+    }
+  }
+}
+
+function updateEyes(dt) {
+  const p = player;
+  for (const e of eyes) {
+    e.timer -= dt;
+    if (e.timer <= 0) {
+      e.open = !e.open;
+      e.timer = e.open ? rand(0.25, 1.0) : rand(1.5, 5);
+    }
+    const near = Math.hypot(e.group.position.x / S - p.x, e.group.position.z / S - p.y) < 3.5;
+    const visible = state.dread > 25 && e.open && !near && mode !== 'map';
+    e.mat.opacity += ((visible ? 0.85 : 0) - e.mat.opacity) * (1 - Math.exp(-dt * 14));
+  }
+}
+
 // ---------- Update (game logic) ----------
 function update(dt) {
   const s = state;
   const p = player;
+  const L = LEVELS[levelIndex];
   s.time += dt;
   s.t += dt;
+  s.levelTime += dt;
 
   // Turning and walking follow the unicorn's heading
   let turn = 0;
@@ -959,8 +1297,8 @@ function update(dt) {
   p.moving = fwd !== 0;
   moveWithCollision(p, Math.sin(p.h) * fwd, Math.cos(p.h) * fwd, dt);
 
-  // Light and dread: light drains, dread creeps and climbs faster in the dark
-  s.light = Math.max(0, s.light - 0.9 * dt);
+  // Light drains faster in deeper levels; dread creeps and climbs faster in the dark
+  s.light = Math.max(0, s.light - L.drain * dt);
   const rate = s.light <= 0 ? 2.2 : s.light < 25 ? 1.2 : 0.7;
   s.dread = clamp(s.dread + rate * dt, 0, 100);
 
@@ -972,6 +1310,7 @@ function update(dt) {
       c.mesh.visible = false;
       c.sprite.visible = false;
       s.shards++;
+      s.levelShards++;
       s.light = Math.min(100, s.light + 25);
       s.dread = Math.max(0, s.dread - 12);
       msg('You gather a shard of silver light. The dark gives ground, but only a little.', 'good');
@@ -998,6 +1337,18 @@ function update(dt) {
     renderFairies();
   }
 
+  // Hunters
+  updateWraiths(dt);
+  if (!s.running) return;
+
+  // Blackouts in the deeper levels, when dread runs high
+  if (s.blackoutT > 0) {
+    s.blackoutT -= dt;
+  } else if (L.blackouts && s.dread > 35) {
+    s.nextBlackout -= dt;
+    if (s.nextBlackout <= 0) startBlackout();
+  }
+
   // Creepy atmosphere
   s.whisperT -= dt;
   if (s.whisperT <= 0) {
@@ -1020,9 +1371,10 @@ function update(dt) {
     }
   }
 
-  // Win condition
+  // Reaching the gate: move deeper, or win at the last depth
   if (Math.floor(p.x) === EXIT.x && Math.floor(p.y) === EXIT.y) {
-    win();
+    if (levelIndex < LEVELS.length - 1) nextLevel();
+    else win();
     return;
   }
 
@@ -1037,17 +1389,9 @@ function update(dt) {
   updateHUD();
 }
 
-function win() {
-  const s = state;
-  s.running = false;
-  s.ended = true;
-  $('prompt').hidden = true;
-  const ending = pickEnding();
+function showEnd(ending, summary) {
   $('end-title').textContent = ending.title;
-  $('end-summary').textContent =
-    `${ending.text} Escaped in ${fmtTime(s.time)}. Shards gathered: ${s.shards} of ${s.totalShards}. ` +
-    `Misleading paths followed: ${s.misled}.`;
-
+  $('end-summary').textContent = `${ending.text} ${summary}`;
   const reveal = $('end-reveal');
   reveal.textContent = '';
   for (const f of fairies) {
@@ -1059,9 +1403,27 @@ function win() {
   note.className = 'end-verdict';
   note.textContent = ending.verdict;
   reveal.appendChild(note);
-
+  $('prompt').hidden = true;
+  $('level-card').hidden = true;
   $('end-screen').hidden = false;
   renderFairies();
+}
+
+function win() {
+  const s = state;
+  s.running = false;
+  s.ended = true;
+  showEnd(pickEnding(),
+    `All ${LEVELS.length} depths cleared in ${fmtTime(s.time)}. Shards gathered: ${s.shards}. ` +
+    `Misleading paths followed: ${s.misled}.`);
+}
+
+function gameOver(kind) {
+  const s = state;
+  s.running = false;
+  s.ended = true;
+  showEnd(GAME_OVER[kind],
+    `You reached depth ${levelIndex + 1} of ${LEVELS.length} in ${fmtTime(s.time)}. Shards gathered: ${s.shards}.`);
 }
 
 function updateHUD() {
@@ -1071,7 +1433,7 @@ function updateHUD() {
   $('dread-bar').style.width = `${s.dread.toFixed(1)}%`;
   $('dread-value').textContent = dreadWord(s.dread);
   $('time').textContent = fmtTime(s.time);
-  $('shards').textContent = `${s.shards} / ${s.totalShards}`;
+  $('shards').textContent = `${s.levelShards} / ${s.levelTotal}`;
 }
 
 // ---------- Per-frame visuals ----------
@@ -1090,15 +1452,19 @@ function animateUnicorn(t, dt) {
 function animate(t, dt) {
   const s = state;
   const p = player;
+  const L = LEVELS[levelIndex];
 
   updateCamera(dt);
+  s.shake *= Math.exp(-dt * 3);
 
-  // Horn light flickers more as dread rises
+  // Horn light flickers more as dread rises, and goes out during blackouts
+  const blind = s.blackoutT > 0;
   const fx = Math.sin(p.h);
   const fz = Math.cos(p.h);
   const flick = 1 + Math.sin(t * 7.3) * 0.02 + Math.sin(t * 23.1) * 0.015 + (s.dread / 100) * 0.04 * (Math.random() - 0.5);
   hornLight.position.set(p.x * S + fx * 0.9, 1.4, p.y * S + fz * 0.9);
-  hornLight.intensity = (2 + s.light * 0.06) * flick;
+  hornLight.intensity = blind ? 0 : (2 + s.light * 0.06) * flick;
+  hemi.intensity = blind ? 0.02 : 0.35;
 
   const gatePulse = 0.5 + 0.5 * Math.sin(t * 2.2);
   exitLight.intensity = 3 + gatePulse * 1.5;
@@ -1135,6 +1501,16 @@ function animate(t, dt) {
     c.sprite.material.opacity = 0.35 + 0.2 * Math.sin(t * 1.3 + c.ph);
   }
 
+  // Wraiths: hidden in map view, and until their delay has passed
+  for (const w of wraiths) {
+    w.group.visible = mode !== 'map' && s.t >= w.delay;
+    if (!w.group.visible) continue;
+    w.group.position.set(w.x * S, Math.sin(t * 2 + w.phase) * 0.08, w.y * S);
+    w.group.rotation.y = Math.atan2(p.x - w.x, p.y - w.y);
+    w.halo.material.opacity = 0.22 + 0.14 * Math.sin(t * 3 + w.phase) + (s.dread / 100) * 0.2;
+  }
+  updateEyes(dt);
+
   for (const sp of fogPuffs) {
     const { bx, bz, ph } = sp.userData;
     sp.position.x = bx + Math.sin(t * 0.07 + ph) * 3;
@@ -1142,7 +1518,7 @@ function animate(t, dt) {
   }
 
   // Fog thickens with dread; the map view clears it so the maze can be read
-  const targetDensity = mode === 'map' ? 0 : 0.07 + s.dread * 0.0006;
+  const targetDensity = mode === 'map' ? 0 : L.fog + s.dread * 0.0006;
   scene.fog.density += (targetDensity - scene.fog.density) * (1 - Math.exp(-dt * 3));
 
   // Screen-edge darkness and purple flashes
@@ -1150,11 +1526,26 @@ function animate(t, dt) {
   $('flash').style.opacity = s.flashT > 0 ? (0.25 * (s.flashT / 0.3)).toFixed(3) : '0';
 }
 
+// ---------- Guide ----------
+function toggleHelp(force) {
+  helpOpen = force === undefined ? !helpOpen : force;
+  $('help-screen').hidden = !helpOpen;
+  keys.clear();
+}
+
 // ---------- Input ----------
 window.addEventListener('keydown', (e) => {
   const gameKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-  if (gameKeys.includes(e.code) && state && state.running) e.preventDefault();
+  if (gameKeys.includes(e.code) && state && state.running && !helpOpen) e.preventDefault();
   if (e.code === 'Tab') e.preventDefault();
+  if (e.code === 'KeyH' && !e.repeat) {
+    toggleHelp();
+    return;
+  }
+  if (helpOpen) {
+    if (e.code === 'Escape') toggleHelp(false);
+    return;
+  }
   if (e.repeat) return;
   keys.add(e.code);
   if (e.code === 'Digit1') setMode('unicorn');
@@ -1176,7 +1567,7 @@ let dragging = false;
 canvas.addEventListener('pointerdown', () => { dragging = true; });
 window.addEventListener('pointerup', () => { dragging = false; });
 window.addEventListener('pointermove', (e) => {
-  if (!dragging || !player) return;
+  if (!dragging || !player || helpOpen) return;
   if (mode === 'unicorn') {
     player.h -= e.movementX * 0.005;
     view.pitch = clamp(view.pitch - e.movementY * 0.004, -0.9, 0.9);
@@ -1195,18 +1586,26 @@ function startRun() {
   newGame();
   $('start-screen').hidden = true;
   $('end-screen').hidden = true;
+  helpOpen = false;
+  $('help-screen').hidden = true;
   keys.clear();
+  showLevelCard();
+  state.transitionT = 4;
   whisper('Walk carefully. Something is counting your steps.');
 }
 
 $('start-btn').addEventListener('click', startRun);
 $('restart-btn').addEventListener('click', startRun);
+$('help-btn').addEventListener('click', () => toggleHelp());
+$('start-help-btn').addEventListener('click', () => toggleHelp(true));
+$('help-close').addEventListener('click', () => toggleHelp(false));
 
 // ---------- Loop ----------
 makeFairies();
 buildUnicorn();
 newGame();
 state.running = false; // idle preview behind the title screen
+state.transitionT = 0;
 setMode('unicorn');
 let lastTs = performance.now();
 
@@ -1214,8 +1613,14 @@ function frame(ts) {
   const t = ts / 1000;
   const dt = Math.min(0.05, (ts - lastTs) / 1000);
   lastTs = ts;
-  if (state && state.running) update(dt);
-  if (state) animate(t, dt);
+  if (state) {
+    if (state.transitionT > 0) {
+      state.transitionT -= dt;
+      if (state.transitionT <= 0) $('level-card').hidden = true;
+    }
+    if (state.running && !helpOpen && state.transitionT <= 0) update(dt);
+    animate(t, dt);
+  }
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }

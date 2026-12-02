@@ -62,8 +62,9 @@ app.get('/', (c) => {
             <span class="stat-value" id="dread-value">Calm</span>
           </div>
           <div class="stat-row">
+            <span>Depth <strong id="level">1 / 3</strong></span>
             <span>Time <strong id="time">00:00</strong></span>
-            <span>Shards <strong id="shards">0 / 8</strong></span>
+            <span>Shards <strong id="shards">0 / 5</strong></span>
           </div>
         </div>
       </header>
@@ -75,6 +76,18 @@ app.get('/', (c) => {
         <h2 class="panel-title journal-title">Memories</h2>
         <ol id="journal" class="journal" aria-live="polite"></ol>
       </aside>
+
+      <button id="help-btn" class="hud help-btn" type="button" aria-controls="help-screen">
+        Guide <kbd>H</kbd>
+      </button>
+
+      <section id="level-card" class="overlay level-overlay" hidden aria-live="polite">
+        <div class="overlay-card level-card">
+          <p id="level-kicker" class="kicker"></p>
+          <h2 id="level-title" class="title level-title"></h2>
+          <p id="level-text" class="blurb level-text"></p>
+        </div>
+      </section>
 
       <div id="whisper" class="whisper" role="status" aria-live="polite"></div>
       <div id="prompt" class="interact-prompt" hidden></div>
@@ -97,8 +110,64 @@ app.get('/', (c) => {
             Somewhere beyond the mist waits a silver gate. Three fairies offer you directions.
             Not all of them mean you well.
           </p>
-          <button id="start-btn" class="btn" type="button">Enter the hollow</button>
+          <div class="start-actions">
+            <button id="start-btn" class="btn" type="button">Enter the hollow</button>
+            <button id="start-help-btn" class="btn btn-ghost" type="button">How to play</button>
+          </div>
           <p class="fine-print">Sound recommended. Headphones are better.</p>
+        </div>
+      </section>
+
+      <section id="help-screen" class="overlay help-overlay" hidden aria-labelledby="help-title">
+        <div class="overlay-card help-card">
+          <p class="kicker">The guide to the hollow</p>
+          <h2 id="help-title" class="title help-title">How to play</h2>
+
+          <div class="help-grid">
+            <section class="help-section">
+              <h3>Your goal</h3>
+              <p>Find the silver gate at the far side of each maze. Three depths lie ahead, and each one is larger and darker than the last. Reach the gate on the third depth to escape.</p>
+            </section>
+
+            <section class="help-section">
+              <h3>Controls</h3>
+              <ul class="help-list">
+                <li><kbd>W</kbd> <kbd>S</kbd> walk forward and back</li>
+                <li><kbd>A</kbd> <kbd>D</kbd> turn left and right</li>
+                <li>Drag the mouse to look around. Scroll to zoom in chase view.</li>
+                <li><kbd>Tab</kbd> or <kbd>C</kbd> cycle views. <kbd>1</kbd> unicorn, <kbd>2</kbd> chase, <kbd>3</kbd> map.</li>
+                <li><kbd>E</kbd> listen to a nearby fairy</li>
+                <li><kbd>M</kbd> mute sound. <kbd>H</kbd> or <kbd>Esc</kbd> close this guide.</li>
+              </ul>
+            </section>
+
+            <section class="help-section">
+              <h3>Fairies</h3>
+              <p>Each fairy has a hidden reliability. <strong>Lumen</strong> is honest, mostly. <strong>Sable</strong> is a deceiver, and rarely tells the truth. <strong>Vesper</strong> is fickle and might change. Their words are not proof. Test their directions against the maze, and against what you see.</p>
+            </section>
+
+            <section class="help-section">
+              <h3>Light and dread</h3>
+              <p>Your light drains over time, faster on deeper depths. Darkness raises dread. High dread makes the shadows press closer and the hollow more hostile. Crystal shards restore light and calm you.</p>
+            </section>
+
+            <section class="help-section">
+              <h3>Shards</h3>
+              <p>Each depth has silver crystal shards. Collect them to restore light and ease dread. The counter in the top panel shows how many remain on this depth.</p>
+            </section>
+
+            <section class="help-section help-danger">
+              <h3>What hunts you</h3>
+              <p><strong>Wraiths</strong> follow your trail once they notice you. Light holds them back. Touching one drains your light and dread, and it may shove you back into the dark. <strong>Blackouts</strong> plunge the hollow into darkness for a few seconds, when dread runs high. <strong>Watching eyes</strong> open in the walls when you are unseen.</p>
+            </section>
+
+            <section class="help-section">
+              <h3>Depths and endings</h3>
+              <p>Reaching the gate on depths one and two moves you deeper and restores some light. Your choices with the fairies and your memories decide how the story ends.</p>
+            </section>
+          </div>
+
+          <button id="help-close" class="btn" type="button">Back to the hollow</button>
         </div>
       </section>
 
