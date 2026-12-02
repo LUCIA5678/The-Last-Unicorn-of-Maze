@@ -1,21 +1,54 @@
-```txt
-npm install
-npm run dev
-```
+# Silver Gate: A Unicorn in the Hollow
 
-```txt
-npm run deploy
-```
+## Project Overview
+- **Name**: Silver Gate (code name: webapp)
+- **Goal**: A dark fantasy maze escape. A unicorn must find the silver gate while deciding which fairies to trust.
+- **Style**: Black, dark purple, dark blue, and silver. Glowing mushrooms, drifting fog, twisted trees, and silver crystals. Light is scarce and dread rises in the dark.
 
-[For generating/synchronizing types based on your Worker configuration run](https://developers.cloudflare.com/workers/wrangler/commands/#types):
+## Current Features (v0.1 prototype)
+- Procedurally generated maze (recursive backtracker with extra loops) rendered on a canvas
+- Darkness overlay with light pools around the unicorn, mushrooms, crystals, fairies, and the exit
+- Animated fog layer, pulsing glowing mushrooms, shimmering crystals
+- Three fairies with hidden reliability:
+  - **Lumen** (honest, ~90% truthful)
+  - **Sable** (deceiver, ~15% truthful; her light stutters as a visual tell)
+  - **Vesper** (fickle, ~50% truthful)
+- Light and dread meters. Dread climbs faster in the dark and triggers heartbeats, whispers, and purple flashes
+- Silver shards restore light and calm dread
+- Procedural Web Audio drone, chimes, and heartbeat (no audio assets). Press M to mute
+- End screen revealing each fairy's record and a verdict on how well you trusted
 
-```txt
-npm run cf-typegen
-```
+## Functional Entry Points
+| Path | Method | Description |
+|------|--------|-------------|
+| `/` | GET | Game page (HTML, Hono JSX renderer) |
+| `/static/game.js` | GET | Game logic and canvas rendering |
+| `/static/style.css` | GET | Dark fantasy UI styles |
 
-Pass the `CloudflareBindings` as generics when instantiation `Hono`:
+### Controls
+- `WASD` or arrow keys: move
+- `E`: listen to a nearby fairy (she gives a direction; you are judged on the step you take)
+- `M`: mute or unmute sound
 
-```ts
-// src/index.ts
-const app = new Hono<{ Bindings: CloudflareBindings }>()
-```
+## Not Yet Implemented
+- Hand-authored art assets (currently drawn with canvas primitives)
+- Unicorn and fairy animation beyond procedural motion
+- Persistent records or leaderboards (would use D1)
+- Multiple maze levels, difficulty settings, and story events
+- Mobile touch controls
+
+## Recommended Next Steps
+1. Playtest the trust mechanic and tune fairy reliability and fog density
+2. Add fairy personality lines and a scripted encounter with a betrayal
+3. Add touch controls and a reduced-motion / low-light accessibility option
+4. Consider a D1 table for best escape times if a leaderboard is wanted
+
+## Data Architecture
+- **Data Models**: Maze grid (2D array), fairies (name, type, truth rate, record), crystals, mushrooms
+- **Storage Services**: None yet. All state is in memory per run.
+
+## Deployment
+- **Platform**: Cloudflare Pages (Hono + Vite)
+- **Local dev**: `npm run build`, then `pm2 start ecosystem.config.cjs` on port 3000
+- **Status**: Prototype running in the sandbox, not yet deployed
+- **Last Updated**: 2026-12-02
