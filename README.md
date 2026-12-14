@@ -5,7 +5,15 @@
 - **Goal**: A dark fantasy maze escape. A unicorn must find the silver gate through three depths while deciding which fairies to trust.
 - **Style**: Black, dark purple, dark blue, and silver. Glowing mushrooms, drifting fog, twisted trees, and silver crystals. Light is scarce, dread rises in the dark, and things watch from the walls.
 
-## Current Features (v0.3)
+## Current Features (v0.4)
+- **Choose your form** before each run: four mystical creatures with their own stats
+  - *Unicorn*: steady, balanced, horn of starlight
+  - *Pegasus*: wings that beat as you move. Faster, but burns light quicker
+  - *Stag of Stars*: antlers strung with stars. Light lasts longer, but dread finds him sooner
+  - *Kelpie*: river horse with lantern eyes. Dread creeps more slowly
+- **Coat, mane and glow colours** can be changed with swatches. The choice is saved on this device
+- **Pause menu** (`Esc` or `P`, or the Pause button): resume, full map, how to play, or quit to title. Quitting ends the run
+- **Map**: a minimap in the top panel shows only ground you have walked near. Press `F` for the full map. Shards, fairies you have met and the gate appear once you have been close to them. Wraiths show only while awake and on explored ground
 - **Three depths**, each larger and darker than the last:
   - *The Hollow's Edge*: 21x21 maze, 5 shards, slow light drain, no hunters
   - *The Weeping Thicket*: 27x27 maze, 7 shards, one wraith, blackouts, watching eyes
@@ -42,9 +50,13 @@
 - `Tab` or `C`: cycle views. `1` unicorn, `2` chase, `3` map
 - `E`: listen to a nearby fairy (she gives a direction; you are judged on the step you take)
 - `M`: mute or unmute sound
-- `H`: open or close the guide. `Esc` also closes it
+- `H`: open or close the guide
+- `Esc`: pause, or close the guide, map or pause menu
+- `P`: pause or resume
+- `F`: open or close the full map
 
 ## Not Yet Implemented
+- Creature stats are untuned and the other forms have not been playtested
 - Generated sprites are not yet used in the 3D build (unicorn, fairy, mushroom, crystal, gate are procedural 3D models). Sprite generation tasks were dispatched but results have not been integrated
 - Difficulty and scare pacing are untuned. Wraith speed, blackout timing, and eye frequency have not been playtested
 - Unicorn and fairy animation beyond procedural motion
@@ -68,4 +80,4 @@
 - **Git**: branch `main`. GitHub is not connected yet
 - **Status**: Running in the sandbox, not deployed
   - Options when ready: your own Cloudflare account (`*.pages.dev`), or Genspark-hosted (`*.vip.gensparksite.com`). Hosted deploy does not support `kv_namespaces` or `triggers`
-- **Last Updated**: 2026-12-02
+- **Last Updated**: 2026-12-14

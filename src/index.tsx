@@ -66,6 +66,10 @@ app.get('/', (c) => {
             <span>Time <strong id="time">00:00</strong></span>
             <span>Shards <strong id="shards">0 / 5</strong></span>
           </div>
+          <div class="minimap-wrap">
+            <canvas id="minimap" width="236" height="150" aria-label="Minimap of the explored hollow"></canvas>
+            <p class="minimap-hint">Walked ground only. <kbd>F</kbd> full map</p>
+          </div>
         </div>
       </header>
 
@@ -77,6 +81,9 @@ app.get('/', (c) => {
         <ol id="journal" class="journal" aria-live="polite"></ol>
       </aside>
 
+      <button id="pause-btn" class="hud help-btn pause-btn" type="button" aria-controls="pause-screen">
+        Pause <kbd>Esc</kbd>
+      </button>
       <button id="help-btn" class="hud help-btn" type="button" aria-controls="help-screen">
         Guide <kbd>H</kbd>
       </button>
@@ -96,7 +103,8 @@ app.get('/', (c) => {
         <ol id="log" class="log" aria-live="polite"></ol>
         <p class="controls">
           <kbd>W</kbd><kbd>S</kbd> walk &middot; <kbd>A</kbd><kbd>D</kbd> turn &middot; drag to look &middot;
-          <kbd>Tab</kbd> or <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> change view &middot; <kbd>E</kbd> listen &middot; <kbd>M</kbd> sound
+          <kbd>Tab</kbd> or <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> view &middot; <kbd>E</kbd> listen &middot; <kbd>F</kbd> map &middot;
+          <kbd>Esc</kbd> pause &middot; <kbd>M</kbd> sound
         </p>
       </footer>
 
@@ -111,10 +119,73 @@ app.get('/', (c) => {
             Not all of them mean you well.
           </p>
           <div class="start-actions">
-            <button id="start-btn" class="btn" type="button">Enter the hollow</button>
+            <button id="start-btn" class="btn" type="button">Choose your form</button>
             <button id="start-help-btn" class="btn btn-ghost" type="button">How to play</button>
           </div>
           <p class="fine-print">Sound recommended. Headphones are better.</p>
+        </div>
+      </section>
+
+      <section id="character-screen" class="overlay" hidden aria-labelledby="character-title">
+        <div class="overlay-card character-card">
+          <p class="kicker">Choose your form</p>
+          <h2 id="character-title" class="title character-title">Who walks the hollow?</h2>
+
+          <div class="character-layout">
+            <div class="creature-column">
+              <p class="section-label">Creature</p>
+              <div id="creature-list" class="creature-list" role="group" aria-label="Creatures"></div>
+              <div class="creature-info">
+                <h3 id="creature-name" class="creature-name"></h3>
+                <p id="creature-tagline" class="creature-tagline"></p>
+                <ul id="creature-stats" class="creature-stats"></ul>
+              </div>
+            </div>
+
+            <div class="look-column">
+              <p class="section-label">Coat</p>
+              <div id="coat-swatches" class="swatches" role="group" aria-label="Coat colour"></div>
+              <p class="section-label">Mane, tail and wings</p>
+              <div id="mane-swatches" class="swatches" role="group" aria-label="Mane colour"></div>
+              <p class="section-label">Horn, halo and eyes</p>
+              <div id="glow-swatches" class="swatches" role="group" aria-label="Glow colour"></div>
+            </div>
+          </div>
+
+          <div class="start-actions">
+            <button id="character-back" class="btn btn-ghost" type="button">Back</button>
+            <button id="begin-btn" class="btn" type="button">Enter the maze</button>
+          </div>
+          <p class="fine-print">Your choice is remembered on this device. Stats change how the hollow treats you.</p>
+        </div>
+      </section>
+
+      <section id="pause-screen" class="overlay" hidden aria-labelledby="pause-title">
+        <div class="overlay-card pause-card">
+          <p class="kicker">The hollow waits</p>
+          <h2 id="pause-title" class="title pause-title">Paused</h2>
+          <div class="pause-actions">
+            <button id="resume-btn" class="btn" type="button">Resume <kbd>Esc</kbd></button>
+            <button id="pause-map-btn" class="btn btn-ghost" type="button">Full map <kbd>F</kbd></button>
+            <button id="pause-help-btn" class="btn btn-ghost" type="button">How to play <kbd>H</kbd></button>
+            <button id="quit-btn" class="btn btn-danger" type="button">Quit to title</button>
+          </div>
+          <p class="fine-print">Quitting ends this run. Your shards and memories are lost.</p>
+        </div>
+      </section>
+
+      <section id="map-screen" class="overlay" hidden aria-labelledby="map-title">
+        <div class="overlay-card map-card">
+          <p class="kicker">The hollow, as you remember it</p>
+          <h2 id="map-title" class="title map-title">Full map</h2>
+          <canvas id="full-map" class="full-map" aria-label="Full map of explored ground"></canvas>
+          <p class="map-legend">
+            <span class="legend-item legend-shard">Shard</span>
+            <span class="legend-item legend-fairy">Fairy you have met</span>
+            <span class="legend-item legend-gate">Gate</span>
+            <span class="legend-item legend-you">You</span>
+          </p>
+          <button id="map-close" class="btn" type="button">Back to the hollow <kbd>F</kbd></button>
         </div>
       </section>
 

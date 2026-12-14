@@ -30,6 +30,75 @@ const TAU = Math.PI * 2;
 const MODES = ['unicorn', 'chase', 'map'];
 const MODE_LABELS = { unicorn: 'Unicorn view', chase: 'Chase view', map: 'Map view' };
 
+// ---------- Creatures and looks ----------
+// Each form changes speed, how fast light is used, and how fast dread rises.
+const CREATURES = {
+  unicorn: {
+    name: 'Unicorn', tagline: 'Silver-white and steady. A horn of starlight lights the way.',
+    horn: 'horn', wings: false, speed: 1, drain: 1, dread: 1,
+    defaults: { coat: '#e9edf8', mane: '#7a45b8', glow: '#9fe9ff' },
+  },
+  pegasus: {
+    name: 'Pegasus', tagline: 'Wings of cloud and ember. Swift through the hollow, but the sky burns light away.',
+    horn: 'none', wings: true, speed: 1.25, drain: 1.15, dread: 1,
+    defaults: { coat: '#f2e6dc', mane: '#e0875a', glow: '#ffd9a6' },
+  },
+  stag: {
+    name: 'Stag of Stars', tagline: 'Antlers strung with stars. His light lasts longer, but the hollow whispers find him sooner.',
+    horn: 'antlers', wings: false, speed: 0.95, drain: 0.8, dread: 1.1,
+    defaults: { coat: '#2e3a66', mane: '#9fb4ff', glow: '#dfe9ff' },
+  },
+  kelpie: {
+    name: 'Kelpie', tagline: 'A river horse with black hide and lantern eyes. The dark is her own, so dread creeps slowly.',
+    horn: 'none', wings: false, speed: 1.05, drain: 1, dread: 0.72,
+    defaults: { coat: '#0d1a33', mane: '#2fd1c4', glow: '#5ff2ff' },
+  },
+};
+const PALETTES = {
+  coat: ['#e9edf8', '#f2e6dc', '#5a6b8c', '#2e3a66', '#3b2a52', '#0d1a33'],
+  mane: ['#7a45b8', '#2fd1c4', '#e0875a', '#c9d1e6', '#b0456f', '#9fb4ff'],
+  glow: ['#9fe9ff', '#5ff2ff', '#d9b8ff', '#ffd9a6', '#9fffd1', '#ff9ad6', '#dfe9ff'],
+};
+const PART_LABELS = { coat: 'Coat', mane: 'Mane, tail and wings', glow: 'Horn, halo and eyes' };
+let kind = 'unicorn';
+const looks = {};
+for (const k of Object.keys(CREATURES)) looks[k] = { ...CREATURES[k].defaults };
+
+function loadLooks() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('silverGate.form') || 'null');
+    if (!saved) return;
+    if (CREATURES[saved.kind]) kind = saved.kind;
+    for (const k of Object.keys(CREATURES)) {
+      if (!saved.looks || !saved.looks[k]) continue;
+      for (const part of Object.keys(PALETTES)) {
+        const v = saved.looks[k][part];
+        if (PALETTES[part].includes(v)) looks[k][part] = v;
+      }
+    }
+  } catch (err) {
+    // Storage unavailable or corrupt: keep the defaults
+  }
+}
+
+function saveLooks() {
+  try {
+    localStorage.setItem('silverGate.form', JSON.stringify({ kind, looks }));
+  } catch (err) {
+    // Storage unavailable: the choice simply is not remembered
+  }
+}
+
+function statLines(c) {
+  const pct = (v) => {
+    const d = Math.round((v - 1) * 100);
+    return d === 0 ? 'normal' : `${d > 0 ? '+' : ''}${d}%`;
+  };
+  return [`Speed ${pct(c.speed)}`, `Light used ${pct(c.drain)}`, `Dread rise ${pct(c.dread)}`];
+}
+
+loadLooks();
+
 const DIRS = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
 const DIR_WORDS = { N: 'north', E: 'east', S: 'south', W: 'west' };
 
@@ -280,6 +349,9 @@ let player = null;
 let state = null;
 let mode = 'unicorn';
 let helpOpen = false;
+let paused = false;
+let mapOpen = false;
+let explored = new Uint8Array(0); // per tile of the current depth: walked near
 const view = { pitch: 0, zoom: 4.4, yaw: 0 };
 const keys = new Set();
 const worldGroup = new THREE.Group();
@@ -390,18 +462,32 @@ function farTile(px, py, minD) {
 }
 
 // ---------- Unicorn (procedural 3D model, faces +Z in local space) ----------
-function buildUnicorn() {
+function buildCreature() {
+  const C = CREATURES[kind];
+  const look = looks[kind];
+  if (unicorn) {
+    scene.remove(unicorn.group);
+    unicorn.group.traverse((o) => {
+      if (o.geometry) o.geometry.dispose();
+      if (o.material) o.material.dispose();
+    });
+  }
+
   const group = new THREE.Group();
   const rig = new THREE.Group();
   group.add(rig);
   group.scale.setScalar(0.72);
 
-  const coat = new THREE.MeshStandardMaterial({ color: '#e9edf8', roughness: 0.5, metalness: 0.1, emissive: '#1a2140', emissiveIntensity: 0.5 });
+  const coat = new THREE.MeshStandardMaterial({ color: look.coat, roughness: 0.5, metalness: 0.1, emissive: '#1a2140', emissiveIntensity: 0.5 });
   const silver = new THREE.MeshStandardMaterial({ color: '#aab4cf', roughness: 0.35, metalness: 0.6 });
-  const mane = new THREE.MeshStandardMaterial({ color: '#7a45b8', roughness: 0.6, emissive: '#2a0f4a', emissiveIntensity: 0.6 });
+  const mane = new THREE.MeshStandardMaterial({ color: look.mane, roughness: 0.6, emissive: look.mane, emissiveIntensity: 0.3 });
   const hoof = new THREE.MeshStandardMaterial({ color: '#150f20', roughness: 0.8 });
-  const hornMat = new THREE.MeshBasicMaterial({ color: '#b8f2ff' });
-  const eyeMat = new THREE.MeshBasicMaterial({ color: '#7fe7ff' });
+  const glowMat = new THREE.MeshBasicMaterial({ color: look.glow });
+  const antler = new THREE.MeshStandardMaterial({ color: '#8f8270', roughness: 0.7 });
+  const wingMat = new THREE.MeshStandardMaterial({
+    color: look.mane, roughness: 0.5, emissive: look.mane, emissiveIntensity: 0.35,
+    transparent: true, opacity: 0.85, side: THREE.DoubleSide,
+  });
 
   const add = (geo, mat, pos, rot, sc) => {
     const m = new THREE.Mesh(geo, mat);
@@ -418,28 +504,61 @@ function buildUnicorn() {
   add(new THREE.SphereGeometry(1, 16, 12), coat, [0, 1.92, 1.0], null, [0.24, 0.24, 0.36]);
   add(new THREE.SphereGeometry(1, 12, 10), coat, [0, 1.84, 1.2], null, [0.16, 0.14, 0.2]);
 
-  // Horn with a light halo at the tip
-  add(new THREE.ConeGeometry(0.05, 0.6, 10), hornMat, [0, 2.25, 1.12], [0.45, 0, 0]);
-  const hornGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: '#9fe9ff', transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
-  hornGlow.position.set(0, 2.52, 1.27);
-  hornGlow.scale.setScalar(0.9);
-  rig.add(hornGlow);
+  // Crown: a horn of light, branching antlers, or none
+  if (C.horn === 'horn') {
+    add(new THREE.ConeGeometry(0.05, 0.6, 10), glowMat, [0, 2.25, 1.12], [0.45, 0, 0]);
+  } else if (C.horn === 'antlers') {
+    for (const s of [-1, 1]) {
+      add(new THREE.CylinderGeometry(0.025, 0.05, 0.85, 6).translate(0, 0.42, 0), antler, [s * 0.16, 2.2, 1.0], [0, 0, -s * 0.45]);
+      add(new THREE.CylinderGeometry(0.02, 0.03, 0.4, 5).translate(0, 0.2, 0), antler, [s * 0.36, 2.72, 0.95], [0, 0, -s * 0.9]);
+      add(new THREE.CylinderGeometry(0.02, 0.03, 0.35, 5).translate(0, 0.18, 0), antler, [s * 0.28, 2.6, 0.92], [0, 0, -s * 0.2]);
+    }
+  }
 
-  // Ears, eyes
+  // Halo of light at the crown
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: look.glow, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending }));
+  if (C.horn === 'horn') {
+    halo.position.set(0, 2.52, 1.27);
+    halo.scale.setScalar(0.9);
+  } else {
+    halo.position.set(0, 2.4, 1.1);
+    halo.scale.setScalar(0.7);
+  }
+  rig.add(halo);
+
+  // Ears and glowing eyes
   add(new THREE.ConeGeometry(0.05, 0.22, 6), coat, [-0.1, 2.12, 0.92], [0, 0, 0.35]);
   add(new THREE.ConeGeometry(0.05, 0.22, 6), coat, [0.1, 2.12, 0.92], [0, 0, -0.35]);
-  add(new THREE.SphereGeometry(0.035, 8, 6), eyeMat, [-0.12, 1.95, 1.2]);
-  add(new THREE.SphereGeometry(0.035, 8, 6), eyeMat, [0.12, 1.95, 1.2]);
+  add(new THREE.SphereGeometry(0.035, 8, 6), glowMat, [-0.12, 1.95, 1.2]);
+  add(new THREE.SphereGeometry(0.035, 8, 6), glowMat, [0.12, 1.95, 1.2]);
 
   // Violet mane along the neck
   for (let i = 0; i < 5; i++) {
     const t = i / 4;
     add(new THREE.SphereGeometry(0.1, 8, 6), mane, [0, 1.65 + 0.4 * t, 0.42 + 0.36 * t - 0.12], null, [0.6, 1.3, 0.6]);
   }
-  // Flowing violet tail
+  // Flowing tail
   for (let i = 0; i < 4; i++) {
     const t = i / 3;
     add(new THREE.SphereGeometry(0.16 - 0.04 * t, 8, 6), mane, [0, 1.25 - 0.55 * t, -0.75 - 0.35 * t]);
+  }
+
+  // Wings (pegasus only): each side is a fan of feathers hinged at the shoulder
+  const wings = [];
+  if (C.wings) {
+    for (const side of [-1, 1]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.3, 1.62, 0.05);
+      for (let i = 0; i < 4; i++) {
+        const feather = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), wingMat);
+        feather.scale.set(0.42 + i * 0.06, 0.07, 0.16 + i * 0.02);
+        feather.position.set(side * (0.38 + i * 0.2), 0.02 * i, -0.12 - i * 0.12);
+        feather.rotation.z = side * -0.25 * i;
+        pivot.add(feather);
+      }
+      rig.add(pivot);
+      wings.push({ pivot, side });
+    }
   }
 
   // Four legs with diagonal trot pairs
@@ -467,7 +586,8 @@ function buildUnicorn() {
   group.add(blob);
 
   scene.add(group);
-  unicorn = { group, rig, legs };
+  unicorn = { group, rig, legs, wings };
+  hornLight.color.set(look.glow);
 }
 
 // ---------- Fairies (created once, positioned per level) ----------
@@ -700,6 +820,8 @@ function loadLevel(i) {
   view.yaw = 0;
   view.pitch = 0;
   chaseKey = { x: -1, y: -1 };
+  explored = new Uint8Array(COLS * ROWS);
+  reveal(player.x, player.y);
 
   spawnWraiths(L);
   spawnEyes(L.eyes);
@@ -772,7 +894,7 @@ function blockedAt(x, y) {
 }
 
 function moveWithCollision(p, dx, dy, dt) {
-  const sp = PLAYER_SPEED * dt;
+  const sp = PLAYER_SPEED * CREATURES[kind].speed * dt;
   const nx = p.x + dx * sp;
   if (!blockedAt(nx, p.y)) p.x = nx;
   const ny = p.y + dy * sp;
@@ -1282,6 +1404,7 @@ function update(dt) {
   const s = state;
   const p = player;
   const L = LEVELS[levelIndex];
+  const C = CREATURES[kind];
   s.time += dt;
   s.t += dt;
   s.levelTime += dt;
@@ -1296,11 +1419,12 @@ function update(dt) {
   if (keys.has('KeyS') || keys.has('ArrowDown')) fwd -= 1;
   p.moving = fwd !== 0;
   moveWithCollision(p, Math.sin(p.h) * fwd, Math.cos(p.h) * fwd, dt);
+  reveal(p.x, p.y);
 
   // Light drains faster in deeper levels; dread creeps and climbs faster in the dark
-  s.light = Math.max(0, s.light - L.drain * dt);
+  s.light = Math.max(0, s.light - L.drain * C.drain * dt);
   const rate = s.light <= 0 ? 2.2 : s.light < 25 ? 1.2 : 0.7;
-  s.dread = clamp(s.dread + rate * dt, 0, 100);
+  s.dread = clamp(s.dread + rate * C.dread * dt, 0, 100);
 
   // Silver shards restore light and calm the dread
   for (const c of crystals) {
@@ -1447,6 +1571,8 @@ function animateUnicorn(t, dt) {
   const amt = p.moving ? 1 : 0;
   u.rig.position.y = p.moving ? Math.abs(Math.sin(p.anim)) * 0.05 : Math.sin(t * 2) * 0.02;
   for (const L of u.legs) L.pivot.rotation.x = Math.sin(p.anim + L.ph) * 0.5 * amt;
+  const beat = 0.5 + 0.5 * Math.sin(t * (p.moving ? 7 : 2));
+  for (const w of u.wings) w.pivot.rotation.z = w.side * (0.15 + 0.4 * beat);
 }
 
 function animate(t, dt) {
@@ -1454,6 +1580,7 @@ function animate(t, dt) {
   const p = player;
   const L = LEVELS[levelIndex];
 
+  if (!s.running) p.h += dt * 0.35; // on the title and select screens the form turns slowly
   updateCamera(dt);
   s.shake *= Math.exp(-dt * 3);
 
@@ -1524,6 +1651,11 @@ function animate(t, dt) {
   // Screen-edge darkness and purple flashes
   $('vignette').style.opacity = clamp(0.5 + s.dread * 0.005, 0, 0.95).toFixed(3);
   $('flash').style.opacity = s.flashT > 0 ? (0.25 * (s.flashT / 0.3)).toFixed(3) : '0';
+
+  drawMap($('minimap'), false);
+  if (mapOpen) drawMap($('full-map'), true);
+  const showPause = s.running && !blocked();
+  if ($('pause-btn').hidden === showPause) $('pause-btn').hidden = !showPause;
 }
 
 // ---------- Guide ----------
@@ -1536,17 +1668,32 @@ function toggleHelp(force) {
 // ---------- Input ----------
 window.addEventListener('keydown', (e) => {
   const gameKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-  if (gameKeys.includes(e.code) && state && state.running && !helpOpen) e.preventDefault();
+  if (gameKeys.includes(e.code) && state && state.running && !blocked()) e.preventDefault();
   if (e.code === 'Tab') e.preventDefault();
-  if (e.code === 'KeyH' && !e.repeat) {
-    toggleHelp();
-    return;
-  }
-  if (helpOpen) {
-    if (e.code === 'Escape') toggleHelp(false);
-    return;
-  }
   if (e.repeat) return;
+
+  if (e.code === 'Escape') {
+    if (helpOpen) toggleHelp(false);
+    else if (mapOpen) toggleMap(false);
+    else if (!$('character-screen').hidden) showStartScreen();
+    else if (paused) togglePause(false);
+    else togglePause(true);
+    return;
+  }
+  if (e.code === 'KeyH') {
+    if (!mapOpen) toggleHelp();
+    return;
+  }
+  if (e.code === 'KeyP') {
+    if (!helpOpen && !mapOpen) togglePause();
+    return;
+  }
+  if (e.code === 'KeyF') {
+    if (!helpOpen && state && state.running) toggleMap();
+    return;
+  }
+  if (blocked()) return;
+
   keys.add(e.code);
   if (e.code === 'Digit1') setMode('unicorn');
   if (e.code === 'Digit2') setMode('chase');
@@ -1559,6 +1706,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.code === 'KeyM') toggleMute();
 });
+
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('blur', () => keys.clear());
 
@@ -1567,7 +1715,7 @@ let dragging = false;
 canvas.addEventListener('pointerdown', () => { dragging = true; });
 window.addEventListener('pointerup', () => { dragging = false; });
 window.addEventListener('pointermove', (e) => {
-  if (!dragging || !player || helpOpen) return;
+  if (!dragging || !player || blocked()) return;
   if (mode === 'unicorn') {
     player.h -= e.movementX * 0.005;
     view.pitch = clamp(view.pitch - e.movementY * 0.004, -0.9, 0.9);
@@ -1580,33 +1728,272 @@ canvas.addEventListener('wheel', (e) => {
   view.zoom = clamp(view.zoom + e.deltaY * 0.003, 3, 8);
 }, { passive: true });
 
+// ---------- Overlays, pause, map and quit ----------
+const OVERLAY_IDS = ['start-screen', 'character-screen', 'pause-screen', 'map-screen', 'help-screen', 'end-screen', 'level-card'];
+
+function hideAllOverlays() {
+  for (const id of OVERLAY_IDS) $(id).hidden = true;
+}
+
+function resetUiFlags() {
+  helpOpen = false;
+  mapOpen = false;
+  paused = false;
+  keys.clear();
+}
+
+// True while any overlay pauses the simulation
+function blocked() {
+  return helpOpen || mapOpen || paused;
+}
+
+function togglePause(force) {
+  if (!state || !state.running) return;
+  paused = force === undefined ? !paused : force;
+  $('pause-screen').hidden = !paused;
+  keys.clear();
+}
+
+function toggleMap(force) {
+  if (!state) return;
+  mapOpen = force === undefined ? !mapOpen : force;
+  if (mapOpen) {
+    const cvs = $('full-map');
+    cvs.width = Math.max(320, Math.min(860, window.innerWidth - 80));
+    cvs.height = Math.max(240, Math.min(600, window.innerHeight - 220));
+  }
+  $('map-screen').hidden = !mapOpen;
+  keys.clear();
+}
+
+function showStartScreen() {
+  resetUiFlags();
+  hideAllOverlays();
+  $('start-screen').hidden = false;
+  setMode('chase');
+}
+
+function showCharacterScreen() {
+  resetUiFlags();
+  hideAllOverlays();
+  $('character-screen').hidden = false;
+  renderCreatureUI();
+  buildCreature();
+  setMode('chase');
+}
+
+function quitToTitle() {
+  if (state) {
+    state.running = false;
+    state.transitionT = 0;
+  }
+  $('prompt').hidden = true;
+  showStartScreen();
+}
+
+// ---------- Character select ----------
+function renderCreatureUI() {
+  const list = $('creature-list');
+  list.textContent = '';
+  for (const [key, c] of Object.entries(CREATURES)) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'creature-card' + (key === kind ? ' selected' : '');
+    card.dataset.creature = key;
+    card.setAttribute('aria-pressed', String(key === kind));
+    const name = document.createElement('strong');
+    name.textContent = c.name;
+    card.appendChild(name);
+    list.appendChild(card);
+  }
+
+  for (const part of Object.keys(PALETTES)) {
+    const row = $(`${part}-swatches`);
+    row.textContent = '';
+    for (const color of PALETTES[part]) {
+      const chosen = looks[kind][part] === color;
+      const sw = document.createElement('button');
+      sw.type = 'button';
+      sw.className = 'color-swatch' + (chosen ? ' selected' : '');
+      sw.style.background = color;
+      sw.dataset.part = part;
+      sw.dataset.color = color;
+      sw.setAttribute('aria-label', `${PART_LABELS[part]}: ${color}`);
+      sw.setAttribute('aria-pressed', String(chosen));
+      row.appendChild(sw);
+    }
+  }
+
+  const c = CREATURES[kind];
+  $('creature-name').textContent = c.name;
+  $('creature-tagline').textContent = c.tagline;
+  const stats = $('creature-stats');
+  stats.textContent = '';
+  for (const line of statLines(c)) {
+    const li = document.createElement('li');
+    li.textContent = line;
+    stats.appendChild(li);
+  }
+}
+
+// ---------- Map: explored ground, minimap and full map ----------
+const MAP_REVEAL = 2.6; // tiles of ground the unicorn has walked near
+
+function reveal(px, py) {
+  const r = MAP_REVEAL;
+  const x0 = Math.max(0, Math.floor(px - r));
+  const x1 = Math.min(COLS - 1, Math.floor(px + r));
+  const y0 = Math.max(0, Math.floor(py - r));
+  const y1 = Math.min(ROWS - 1, Math.floor(py + r));
+  for (let y = y0; y <= y1; y++) {
+    for (let x = x0; x <= x1; x++) {
+      const dx = x + 0.5 - px;
+      const dy = y + 0.5 - py;
+      if (dx * dx + dy * dy <= r * r) explored[y * COLS + x] = 1;
+    }
+  }
+}
+
+function drawMap(cvs, full) {
+  const ctx = cvs.getContext('2d');
+  const cw = cvs.width;
+  const ch = cvs.height;
+  const p = player;
+  ctx.fillStyle = '#06040d';
+  ctx.fillRect(0, 0, cw, ch);
+
+  let cell;
+  let ox;
+  let oy;
+  if (full) {
+    cell = Math.min(cw / COLS, ch / ROWS);
+    ox = (cw - cell * COLS) / 2;
+    oy = (ch - cell * ROWS) / 2;
+  } else {
+    cell = Math.min(cw, ch) / 11; // about eleven tiles visible, centred on the unicorn
+    ox = cw / 2 - p.x * cell;
+    oy = ch / 2 - p.y * cell;
+  }
+
+  // Explored ground only: everything else stays black
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      if (!explored[y * COLS + x]) continue;
+      const sx = ox + x * cell;
+      const sy = oy + y * cell;
+      if (sx > cw || sy > ch || sx + cell < 0 || sy + cell < 0) continue;
+      ctx.fillStyle = grid[y][x] ? '#3a2360' : '#23284a';
+      ctx.fillRect(sx, sy, cell + 0.5, cell + 0.5);
+    }
+  }
+
+  const seen = (x, y) => explored[Math.floor(y) * COLS + Math.floor(x)] === 1;
+
+  // The gate, once its ground has been walked near
+  if (seen(EXIT.x + 0.5, EXIT.y + 0.5)) {
+    ctx.save();
+    ctx.shadowColor = '#cfe0ff';
+    ctx.shadowBlur = cell * 0.8;
+    ctx.fillStyle = '#e6efff';
+    ctx.fillRect(ox + (EXIT.x + 0.2) * cell, oy + (EXIT.y + 0.2) * cell, cell * 0.6, cell * 0.6);
+    ctx.restore();
+  }
+
+  // Shards not yet gathered
+  ctx.fillStyle = '#9fb4ff';
+  for (const c of crystals) {
+    if (c.taken || !seen(c.x, c.y)) continue;
+    ctx.beginPath();
+    ctx.arc(ox + c.x * cell, oy + c.y * cell, Math.max(2, cell * 0.2), 0, TAU);
+    ctx.fill();
+  }
+
+  // Fairies you have come near
+  for (const f of fairies) {
+    if (!seen(f.x, f.y)) continue;
+    ctx.fillStyle = `rgb(${f.def.rgb.join(',')})`;
+    ctx.beginPath();
+    ctx.arc(ox + f.x * cell, oy + f.y * cell, Math.max(2.5, cell * 0.25), 0, TAU);
+    ctx.fill();
+  }
+
+  // Wraiths, only when they stand on explored ground and are awake
+  ctx.fillStyle = '#ff5c9a';
+  for (const w of wraiths) {
+    if (!state || state.t < w.delay || !seen(w.x, w.y)) continue;
+    ctx.fillRect(ox + w.x * cell - cell * 0.25, oy + w.y * cell - cell * 0.25, cell * 0.5, cell * 0.5);
+  }
+
+  // The unicorn, pointing where it faces
+  const ux = ox + p.x * cell;
+  const uy = oy + p.y * cell;
+  const dx = Math.sin(p.h);
+  const dy = Math.cos(p.h);
+  ctx.beginPath();
+  ctx.moveTo(ux + dx * cell * 0.9, uy + dy * cell * 0.9);
+  ctx.lineTo(ux - dx * cell * 0.6 + dy * cell * 0.5, uy - dy * cell * 0.6 - dx * cell * 0.5);
+  ctx.lineTo(ux - dx * cell * 0.6 - dy * cell * 0.5, uy - dy * cell * 0.6 + dx * cell * 0.5);
+  ctx.closePath();
+  ctx.fillStyle = '#f2f5ff';
+  ctx.fill();
+}
+
 // ---------- Flow ----------
 function startRun() {
   startAudio();
   newGame();
-  $('start-screen').hidden = true;
-  $('end-screen').hidden = true;
-  helpOpen = false;
-  $('help-screen').hidden = true;
-  keys.clear();
+  resetUiFlags();
+  hideAllOverlays();
+  setMode('unicorn');
   showLevelCard();
   state.transitionT = 4;
   whisper('Walk carefully. Something is counting your steps.');
 }
 
-$('start-btn').addEventListener('click', startRun);
+$('start-btn').addEventListener('click', showCharacterScreen);
+$('begin-btn').addEventListener('click', () => {
+  saveLooks();
+  startRun();
+});
+$('character-back').addEventListener('click', showStartScreen);
 $('restart-btn').addEventListener('click', startRun);
 $('help-btn').addEventListener('click', () => toggleHelp());
 $('start-help-btn').addEventListener('click', () => toggleHelp(true));
 $('help-close').addEventListener('click', () => toggleHelp(false));
+$('pause-btn').addEventListener('click', () => togglePause(true));
+$('resume-btn').addEventListener('click', () => togglePause(false));
+$('pause-map-btn').addEventListener('click', () => toggleMap(true));
+$('pause-help-btn').addEventListener('click', () => toggleHelp(true));
+$('quit-btn').addEventListener('click', quitToTitle);
+$('map-close').addEventListener('click', () => toggleMap(false));
+
+$('creature-list').addEventListener('click', (e) => {
+  const card = e.target.closest('[data-creature]');
+  if (!card || !CREATURES[card.dataset.creature]) return;
+  kind = card.dataset.creature;
+  saveLooks();
+  renderCreatureUI();
+  buildCreature();
+});
+document.querySelectorAll('.swatches').forEach((row) => {
+  row.addEventListener('click', (e) => {
+    const sw = e.target.closest('[data-part]');
+    if (!sw) return;
+    looks[kind][sw.dataset.part] = sw.dataset.color;
+    saveLooks();
+    renderCreatureUI();
+    buildCreature();
+  });
+});
+
 
 // ---------- Loop ----------
 makeFairies();
-buildUnicorn();
+buildCreature();
 newGame();
 state.running = false; // idle preview behind the title screen
 state.transitionT = 0;
-setMode('unicorn');
+setMode('chase');
 let lastTs = performance.now();
 
 function frame(ts) {
@@ -1618,7 +2005,7 @@ function frame(ts) {
       state.transitionT -= dt;
       if (state.transitionT <= 0) $('level-card').hidden = true;
     }
-    if (state.running && !helpOpen && state.transitionT <= 0) update(dt);
+    if (state.running && !blocked() && state.transitionT <= 0) update(dt);
     animate(t, dt);
   }
   renderer.render(scene, camera);
