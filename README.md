@@ -22,7 +22,9 @@
 - **Wraiths** hunt along your trail once they notice you. Light holds them back. Touching one costs light and dread and shoves the wraith away. If you have no light left when touched, the hollow takes you (game over)
 - **Blackouts** (depths 2 and 3, when dread is high) plunge the view into darkness for a few seconds. Wraiths lose track during a blackout
 - **Watching eyes** open in the walls when you are unseen and dread is high
-- **Jump scares**, screen shake, a dread tremor, and wind noise
+- **Jump scare**: when a wraith gets close, the world freezes for a held breath. A stinger and a scream hit in silence, a pale face lunges out of the fog, and the wraith is already behind you. Only one real jump scare can happen every 16 seconds
+- **False scares**: at high dread, a flicker and a sting sometimes play with nothing there, so silence never feels safe
+- Screen shake, a dread tremor, and wind noise
 - **In-game guide**: a "How to play" overlay from the start screen or the Guide button (`H`). Close with `H`, `Esc`, or the button
 - **Procedural 3D world** (Three.js r160 from CDN): instanced trees, mushrooms, crystals, the silver gate, and fog
 - **Three camera views**: first-person **Unicorn view** (default), third-person **Chase view**, and an overhead **Map view**

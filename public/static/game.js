@@ -855,6 +855,7 @@ function newGame() {
     flags: { vesperConfessed: false, lumenBond: 0 },
     journal: [], transitionT: 0,
     blackoutT: 0, nextBlackout: 14, shake: 0,
+    scareT: 0, scareFaceT: 0, scareGap: 0, fakeT: 20,
   };
   for (const f of fairies) {
     f.truth = f.def.truth;
@@ -1200,13 +1201,13 @@ function sting() {
 }
 
 // A sudden falling shriek for jump scares and touches
-function scream() {
+function scream(delay = 0) {
   if (!audio) return;
   const { ac, master } = audio;
   const o = ac.createOscillator();
   const g = ac.createGain();
   o.type = 'sawtooth';
-  const t0 = ac.currentTime;
+  const t0 = ac.currentTime + delay;
   o.frequency.setValueAtTime(900, t0);
   o.frequency.exponentialRampToValueAtTime(90, t0 + 1.2);
   g.gain.setValueAtTime(0.0001, t0);
@@ -1279,12 +1280,135 @@ function updateCamera(dt) {
 }
 
 // ---------- Scares ----------
-function jumpScare() {
-  state.flashT = 0.6;
-  state.shake = Math.max(state.shake, 0.9);
-  state.dread = clamp(state.dread + 4, 0, 100);
-  scream();
+// The face that lunges out of the fog at the camera during a jump scare
+const scareFace = new THREE.Group();
+const scareFaceMat = new THREE.MeshBasicMaterial({ color: '#030106' });
+const scareSkull = new THREE.Mesh(new THREE.SphereGeometry(0.42, 22, 16), scareFaceMat);
+const scareJaw = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 12), scareFaceMat);
+scareJaw.position.set(0, -0.3, 0.06);
+const scareEyeMat = new THREE.MeshBasicMaterial({ color: '#ff3d8a' });
+for (const ex of [-0.16, 0.16]) {
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), scareEyeMat);
+  eye.position.set(ex, 0.06, 0.36);
+  scareFace.add(eye);
+}
+scareFace.add(scareSkull, scareJaw);
+scareFace.visible = false;
+scene.add(scareFace);
+const fwdVec = new THREE.Vector3();
+const FAKE_LINES = [
+  'Nothing is there. Nothing at all.',
+  'Keep walking. You imagined it.',
+  'The fog only moved. The fog always moves.',
+];
+
+function setFov(v) {
+  if (camera.fov === v) return;
+  camera.fov = v;
+  camera.updateProjectionMatrix();
+}
+
+// Holds the face in front of the camera while the scare plays out
+function updateScareFace() {
+  const live = state && state.scareFaceT > 0 && mode !== 'map';
+  scareFace.visible = !!live;
+  if (!live) {
+    setFov(65);
+    return;
+  }
+  const p = 1 - state.scareFaceT / 0.9; // 0 at the snap, 1 when it fades
+  const dist = 0.75 + 1.65 * (1 - p) * (1 - p);
+  camera.updateMatrixWorld();
+  camera.getWorldDirection(fwdVec);
+  scareFace.position.copy(camera.position).addScaledVector(fwdVec, dist);
+  scareFace.lookAt(camera.position);
+  scareJaw.position.y = -0.3 - 0.2 * Math.min(1, p * 3); // jaw drops as it lunges
+  setFov(65 - 14 * (1 - p)); // the view narrows toward the face
+}
+
+// Cut the sound for a moment, so the stinger lands in the silence
+function silenceFor(sec) {
+  if (!audio) return;
+  const { ac, master } = audio;
+  const base = muted ? 0 : 0.5;
+  const t = ac.currentTime;
+  master.gain.cancelScheduledValues(t);
+  master.gain.setValueAtTime(0, t);
+  master.gain.setValueAtTime(0, t + sec);
+  master.gain.linearRampToValueAtTime(base, t + sec + 0.01); // the stinger lands as the sound returns
+}
+
+// A harsh stinger: a dropping square tone under a burst of hissing noise
+function stinger(delay = 0, vol = 1) {
+  if (!audio) return;
+  const { ac, master } = audio;
+  const t0 = ac.currentTime + delay;
+  const o = ac.createOscillator();
+  o.type = 'square';
+  o.frequency.setValueAtTime(140, t0);
+  o.frequency.exponentialRampToValueAtTime(38, t0 + 1.1);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(0.35 * vol, t0 + 0.02);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.2);
+  o.connect(g);
+  g.connect(master);
+  o.start(t0);
+  o.stop(t0 + 1.3);
+
+  const len = Math.floor(ac.sampleRate * 0.7);
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+  const src = ac.createBufferSource();
+  src.buffer = buf;
+  const hp = ac.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 1400;
+  const ng = ac.createGain();
+  ng.gain.value = 0.8 * vol;
+  src.connect(hp);
+  hp.connect(ng);
+  ng.connect(master);
+  src.start(t0);
+}
+
+// The full jump scare: the world freezes, the face lunges, and the wraith is already behind you
+function jumpScare(w) {
+  const s = state;
+  if (s.scareGap > 0 || s.scareT > 0) return false;
+  s.scareGap = 16;     // no second jump scare for a while
+  s.scareT = 1.1;      // the world freezes for a held breath
+  s.scareFaceT = 0.9;  // the face lunges out of the fog
+  s.flashT = 0.5;
+  s.shake = 2.0;
+  s.dread = clamp(s.dread + 6, 0, 100);
+  silenceFor(0.5);
+  stinger(0.5, 1);
+  scream(0.5);
+
+  // Snap the wraith to a tile behind the unicorn, so it is there when the world returns
+  const back = {
+    x: Math.floor(player.x - Math.sin(player.h) * 2.2),
+    y: Math.floor(player.y - Math.cos(player.h) * 2.2),
+  };
+  const t = isOpen(back.x, back.y) ? back : farTile(player.x, player.y, 7);
+  w.x = t.x + 0.5;
+  w.y = t.y + 0.5;
+  w.goal = null;
+  w.cool = 1.5;
+
   whisper(choose(SCARES));
+  msg('Something was already behind you.', 'bad');
+  return true;
+}
+
+// A false scare: a flicker and a sting with nothing behind it, so silence never feels safe
+function fakeScare() {
+  state.flashT = 0.2;
+  silenceFor(0.3);
+  stinger(0.3, 0.3);
+  whisper(choose(FAKE_LINES));
 }
 
 function startBlackout() {
@@ -1374,8 +1498,7 @@ function updateWraiths(dt) {
       }
     }
 
-    if (!blind && d < 2.2 && w.scareCD <= 0) {
-      jumpScare();
+    if (!blind && d < 2.2 && w.scareCD <= 0 && jumpScare(w)) {
       w.scareCD = 9;
     }
     if (d < 0.75 && w.cool <= 0) {
@@ -1408,6 +1531,12 @@ function update(dt) {
   s.time += dt;
   s.t += dt;
   s.levelTime += dt;
+  s.scareGap = Math.max(0, s.scareGap - dt);
+  s.fakeT -= dt;
+  if (s.fakeT <= 0) {
+    s.fakeT = rand(20, 32);
+    if (s.dread > 35 && s.scareT <= 0) fakeScare();
+  }
 
   // Turning and walking follow the unicorn's heading
   let turn = 0;
@@ -1581,7 +1710,12 @@ function animate(t, dt) {
   const L = LEVELS[levelIndex];
 
   if (!s.running) p.h += dt * 0.35; // on the title and select screens the form turns slowly
+  if (!blocked()) {
+    s.scareT = Math.max(0, s.scareT - dt);
+    s.scareFaceT = Math.max(0, s.scareFaceT - dt);
+  }
   updateCamera(dt);
+  updateScareFace();
   s.shake *= Math.exp(-dt * 3);
 
   // Horn light flickers more as dread rises, and goes out during blackouts
@@ -2005,7 +2139,7 @@ function frame(ts) {
       state.transitionT -= dt;
       if (state.transitionT <= 0) $('level-card').hidden = true;
     }
-    if (state.running && !blocked() && state.transitionT <= 0) update(dt);
+    if (state.running && !blocked() && state.transitionT <= 0 && state.scareT <= 0) update(dt);
     animate(t, dt);
   }
   renderer.render(scene, camera);
